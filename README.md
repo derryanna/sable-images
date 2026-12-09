@@ -1,0 +1,131 @@
+# Sable Images
+
+Inline pictures, a wardrobe and character portraits for SillyTavern.
+
+The model writes a picture instruction inside its reply, the extension draws the picture and puts it in the message. It reads the same instruction format as SLAY Images, so presets and blocks written for SLAY keep working.
+
+The menu is in Russian. Tested on SillyTavern 1.18.
+
+[По-русски](#ru)
+
+## Install
+
+1. In SillyTavern, open **Extensions → Install extension**, paste this repository's URL and install.
+2. Reload SillyTavern.
+3. Open **Extensions → Sable Images**.
+
+## Quick start
+
+1. **Подключение**: choose what draws the pictures (NovelAI, an OpenAI-compatible service, or Gemini), fill in the address and key if that service needs them, press **Проверить**.
+2. **Картинка**: choose the model, the size and a style.
+3. Make sure your preset tells the model to write picture instructions (see below).
+4. Send a message. A picture appears where the model placed the instruction.
+
+Every picture has its own redraw button, also when it came out broken.
+
+## The picture instruction
+
+The model has to write a tag like this in its reply:
+
+```html
+<img data-iig-instruction='{"style":"anime","prompt":"A girl walking in the rain","aspect_ratio":"16:9"}' src="[IMG:GEN]">
+```
+
+The older form `[IMG:GEN:{…}]` is read too. Ready-made preset prompts from the SLAY Images author work unchanged: <https://wewwaistyping.github.io/slayimagespromts/>
+
+Turn on **ExtBlocks** in the panel if your pictures come from an ExtBlocks block and not from the reply itself.
+
+## What it can do
+
+- **Three services.** NovelAI (V5 and V4.5 models), any OpenAI-compatible image service (nano banana, GPT Image and others), Gemini.
+- **Three ways to NovelAI.** Your own account (the token is taken from the tavern, no key in the panel), a proxy, or Naistera.
+- **Rows only when they apply.** The panel shows a setting only if the chosen service and model can use it.
+- **Saved connections.** Keep several connections and switch between them. A key is used only for the service and address it was entered for.
+- **Styles and negatives** for NovelAI: a library with favourites, sorting, a gallery to pick from. The style's name is shown under each picture.
+- **Wardrobe.** Add pictures of clothes and hair, crop them when adding, tap to wear. What is worn is sent with the picture request as text, as a photo, or both, and a short note tells the chat model what the characters have on. Items can belong to one character, to you, or be shared.
+- **Outfit descriptions by a model.** Choose one of the tavern's own connection profiles; it describes each new item from its picture. Nothing is chosen for you.
+- **Portraits.** Reference pictures for the character, for you and for extra people. They are sent only for those named in the picture's prompt.
+- **Reference limits by the documentation.** Up to 14 pictures per request for Gemini image models, 16 for GPT Image, 5 for the rest.
+- **Coming from SLAY Images.** On first start your SLAY settings, wardrobe, portraits and style library are copied over. SLAY's own data is not changed. If both extensions are on, this one waits and says so in its panel.
+
+## NovelAI with your own account: the server plugin
+
+Vibe Transfer, Precise Reference and separate character prompts need a small server plugin, because the tavern's own NovelAI route cannot send them. Without the plugin pictures are still drawn, without these three things.
+
+1. Copy the folder `server-plugin/nai-vibe` into `SillyTavern/plugins/`.
+2. In `config.yaml` set `enableServerPlugins: true`.
+3. Restart SillyTavern and press **Проверить** in the panel.
+
+The NovelAI key stays on the server and never reaches the browser.
+
+Pictures that cost Anlas are drawn only after you turn on **Разрешить платные картинки (Anlas)**. Until then a request is reduced to the free size and steps.
+
+## Not in yet
+
+These exist in SLAY Images and are not here: Naistera as a separate service with video, the «custom» request format, earlier pictures of the chat as extra references, a full-screen viewer, quality and size fields for GPT Image, a wardrobe for NPCs, the character library with several looks.
+
+## For developers
+
+`npm test` runs the unit tests (Node 22 or newer, no dependencies). `npm run look` opens a look-only page with a fake tavern for layout work.
+
+## Credits and licence
+
+Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistyping/SLAYimages) and compatible with its picture instructions and data. Licence: AGPL-3.0.
+
+---
+
+<a id="ru"></a>
+
+# Sable Images (по-русски)
+
+Картинки прямо в ответе, гардероб и портреты персонажей для SillyTavern.
+
+Модель пишет в ответе инструкцию для картинки, расширение рисует её и ставит в сообщение. Формат инструкции тот же, что у SLAY Images, поэтому пресеты и блоки для SLAY работают без правок.
+
+## Установка
+
+1. В SillyTavern: **Расширения → Установить расширение**, вставьте адрес этого репозитория.
+2. Перезагрузите SillyTavern.
+3. Откройте **Расширения → Sable Images**.
+
+## Быстрый старт
+
+1. **Подключение**: выберите, чем рисуем (NovelAI, OpenAI-совместимый сервис или Gemini), впишите адрес и ключ, если сервису они нужны, нажмите **Проверить**.
+2. **Картинка**: модель, размер, стиль.
+3. В пресете должен быть промпт, который просит модель писать инструкции для картинок. Готовые промпты автора SLAY Images подходят как есть: <https://wewwaistyping.github.io/slayimagespromts/>
+4. Отправьте сообщение. Картинка появится там, где модель поставила инструкцию.
+
+У каждой картинки своя кнопка перерисовки, у сломанной тоже. Если картинки приходят из блока ExtBlocks, включите **ExtBlocks** в панели.
+
+## Что умеет
+
+- **Три сервиса.** NovelAI (V5 и V4.5), любой OpenAI-совместимый сервис картинок (банана, GPT Image и другие), Gemini.
+- **Три пути к NovelAI.** Свой аккаунт (токен берётся из таверны), прокси или Naistera.
+- **Только нужные строки.** Настройка видна, только если выбранный сервис и модель её понимают.
+- **Сохранённые подключения.** Несколько подключений и переключение между ними. Ключ уходит только на тот сервис и адрес, для которых его вписали.
+- **Стили и негативы** для NovelAI: библиотека с избранным, сортировкой и галереей. Название стиля подписано под каждой картинкой.
+- **Гардероб.** Добавьте картинки одежды и причёсок, обрежьте при добавлении, наденьте одним нажатием. Надетое уходит в запрос картинки текстом, фото или и так и так, а чат-модель получает короткую заметку о том, что на ком надето. Вещь может быть общей, своей у персонажа или вашей.
+- **Описание одежды моделью.** Выберите один из профилей подключения самой таверны: он опишет новую вещь по картинке. По умолчанию ничего не выбрано.
+- **Портреты.** Референсы для персонажа, для вас и для других людей. Уходят только за тех, кто назван в промпте картинки.
+- **Лимиты референсов по документации.** До 14 картинок на запрос у моделей Gemini, 16 у GPT Image, 5 у остальных.
+- **Переезд со SLAY Images.** При первом запуске настройки, гардероб, портреты и библиотека стилей SLAY копируются сюда. Данные самого SLAY не меняются. Если включены оба расширения, это ждёт и пишет об этом в панели.
+
+## NovelAI со своим аккаунтом: серверный плагин
+
+Вайбы, Precise Reference и раздельные промпты персонажей работают через небольшой серверный плагин. Без него картинки рисуются, но без этих трёх вещей.
+
+1. Скопируйте папку `server-plugin/nai-vibe` в `SillyTavern/plugins/`.
+2. В `config.yaml` поставьте `enableServerPlugins: true`.
+3. Перезапустите SillyTavern и нажмите **Проверить** в панели.
+
+Ключ NovelAI остаётся на сервере и в браузер не попадает.
+
+Платные картинки (Anlas) рисуются только после переключателя **Разрешить платные картинки (Anlas)**. До этого запрос ужимается до бесплатного размера и шагов.
+
+## Пока нет
+
+Есть в SLAY Images, а здесь нет: Naistera отдельным сервисом с видео, формат запроса «custom», прошлые картинки чата как референсы, просмотр на весь экран, поля качества и размера для GPT Image, гардероб для NPC, библиотека персонажей с несколькими обликами.
+
+## Лицензия
+
+AGPL-3.0. Сделано как небольшая замена [SLAY Images](https://github.com/wewwaistyping/SLAYimages), совместимая с его инструкциями и данными.

@@ -1,0 +1,11 @@
+{
+  "name": "sable-images",
+  "version": "0.7.2",
+  "private": true,
+  "type": "module",
+  "description": "Sable Images: inline pictures, wardrobe and character portraits for SillyTavern.",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "look": "node dev/look-server.mjs"
+  }
+}

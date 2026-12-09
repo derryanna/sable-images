@@ -1,0 +1,69 @@
+// Wardrobe side effects: the note for the chat model, outfit descriptions, model lists.
+
+import { ctx, getSettings, charName, slayWardrobeIsActive, log, toast } from '../st/host.js';
+import { outfitInjection, injectionDepth } from '../core/wardrobe.js';
+import { buildDescribeMessages, describeAnswerText, parseDescribeAnswer, customDescribePrompt } from '../core/describe.js';
+import { buildAuthHeaders, normalizeApiEndpoint, sortModelIds } from '../core/requests.js';
+
+const PROMPT_KEY = 'sable_images_outfit';
+
+/** Keep the «currently wearing» note for the chat model in step with the wardrobe. */
+export function updateOutfitInjection() {
+    try {
+        const c = ctx();
+        if (typeof c.setExtensionPrompt !== 'function') return;
+        // With SLAY's wardrobe on, it writes this note itself (even with its pictures off): two notes would contradict each other.
+        const w = getSettings().wardrobe;
+        const text = slayWardrobeIsActive() ? '' : outfitInjection(w, charName());
+        c.setExtensionPrompt(PROMPT_KEY, text, 1, injectionDepth(w));
+    } catch (e) { log('WARN', `outfit note not updated: ${e.message}`); }
+}
+
+/** Model ids of a connection ({ endpoint, apiKey }), likely image models first. Throws with a readable reason. */
+export async function fetchModelList(connection) {
+    if (!connection?.endpoint || !connection?.apiKey) throw new Error('У подключения нет адреса или ключа');
+    const r = await fetch(`${normalizeApiEndpoint(connection.endpoint)}/v1/models`, { headers: buildAuthHeaders(connection.apiKey) });
+    if (!r.ok) throw new Error(`Сервер ответил ${r.status}`);
+    const data = await r.json();
+    return sortModelIds((data.data || data.models || []).map(m => m.id || String(m.name || '').replace(/^models\//, '')));
+}
+
+/** The tavern's own connection profiles (API Connections → Connection Profiles): [{ id, name, cc }]. */
+export function tavernProfiles() {
+    return (ctx().extensionSettings?.connectionManager?.profiles ?? []).map(p => ({ id: p.id, name: p.name ?? p.id, cc: p.mode === 'cc' }));
+}
+
+/** Why descriptions cannot be written right now; '' when they can. */
+export function describeProblem(settings = getSettings()) {
+    const id = settings.wardrobe.describeProfileId;
+    if (!id) return 'Профиль для описаний не выбран: настройки, раздел «Гардероб».';
+    const profile = tavernProfiles().find(p => p.id === id);
+    if (!profile) return 'Профиль подключения для описаний удалён: выберите другой в разделе «Гардероб».';
+    if (!profile.cc) return 'Профиль для описаний должен быть Chat Completion.';
+    if (typeof ctx().ConnectionManagerRequestService?.sendRequest !== 'function') return 'Эта версия таверны не умеет слать запросы через профили подключений.';
+    return '';
+}
+
+/**
+ * Describe an outfit picture (bare base64) through the chosen tavern profile.
+ * Returns { text, name } (name '' when the model gave none), or null with a toast saying why.
+ */
+export async function describeOutfit(base64, category) {
+    const settings = getSettings();
+    const problem = describeProblem(settings);
+    if (problem) { toast('warning', problem, 6000); return null; }
+    const w = settings.wardrobe;
+    const customPrompt = customDescribePrompt(w, category);
+    const { messages, maxTokens } = buildDescribeMessages({ base64, category, promptStyle: w.describePromptStyle, customPrompt });
+    toast('info', 'Описываю одежду…', 2500);
+    try {
+        const result = await ctx().ConnectionManagerRequestService.sendRequest(w.describeProfileId, messages, maxTokens, { stream: false, extractData: true, includePreset: false });
+        const { text, name } = parseDescribeAnswer(describeAnswerText(result), category, w.describePromptStyle, !!customPrompt);
+        if (!text) throw new Error('модель вернула пустой ответ');
+        return { text, name };
+    } catch (e) {
+        log('WARN', `describe failed: ${e?.message || e}`);
+        toast('warning', `Не получилось описать: ${e?.message || e}`, 5000);
+        return null;
+    }
+}

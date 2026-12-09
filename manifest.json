@@ -1,0 +1,12 @@
+{
+    "display_name": "Sable Images",
+    "loading_order": 100,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "Sable",
+    "version": "0.7.2",
+    "auto_update": false,
+    "homePage": "https://github.com/derryanna/sable-images"
+}

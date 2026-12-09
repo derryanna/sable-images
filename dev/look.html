@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sable Images: look-only page</title>
+<!-- The tavern's own stylesheet, fetched from a running tavern into dev/st/ (not in the repo). Without it the page still works, only plainer. -->
+<link rel="stylesheet" href="st/css/fontawesome.min.css">
+<link rel="stylesheet" href="st/css/solid.min.css">
+<link rel="stylesheet" href="st/style.css">
+<link rel="stylesheet" href="../style.css">
+<style>
+/* A pretend tavern: only what the extension reads from the real one. Change ?theme= to see it follow the theme. */
+:root { --SmartThemeBodyColor:#dcdcd2; --SmartThemeBlurTintColor:#17171c; --SmartThemeQuoteColor:#e0a25c; --SmartThemeEmColor:#c9a27a; --SmartThemeBlurStrength:6px; }
+:root[data-theme="light"] { --SmartThemeBodyColor:#22252b; --SmartThemeBlurTintColor:#f1efe9; --SmartThemeQuoteColor:#2f6f8f; --SmartThemeEmColor:#8a4b2a; }
+:root[data-theme="green"] { --SmartThemeBodyColor:#d7e2d5; --SmartThemeBlurTintColor:#10201a; --SmartThemeQuoteColor:#7fd1a0; --SmartThemeEmColor:#d1c27f; }
+body { margin:0; }
+#look { position:fixed; inset:0; overflow:auto; padding:8px; background:var(--SmartThemeBlurTintColor); color:var(--SmartThemeBodyColor); }
+#chat .mes { border:1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius:8px; padding:8px; margin-top:8px; }
+.extraMesButtons { display:flex; gap:8px; justify-content:flex-end; }
+dialog { background:var(--SmartThemeBlurTintColor); color:inherit; border:1px solid currentColor; border-radius:10px; max-width:340px; width:90%; }
+dialog textarea { width:100%; box-sizing:border-box; }
+</style>
+</head>
+<body>
+<div id="look">
+<div id="extensionsMenu"></div>
+<div id="extensions_settings2">
+  <div><div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>A neighbour drawer</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>
+    <div class="inline-drawer-content"><label class="checkbox_label"><input type="checkbox" checked><span>A native checkbox</span></label><select class="text_pole"><option>A native select</option></select><div class="menu_button">A native button</div></div></div></div>
+</div>
+<div id="chat" style="position:static;height:auto"></div>
+</div>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+// ?scale=0.5 sets the tavern's font scale.
+if (q.get('scale')) document.documentElement.style.setProperty('--fontScale', q.get('scale'));
+// The tavern opens and closes its drawers itself; this stands in for that.
+document.addEventListener('click', (e) => {
+    const t = e.target.closest('.inline-drawer-toggle'); if (!t) return;
+    const d = t.closest('.inline-drawer'), c = d.querySelector(':scope > .inline-drawer-content'), i = d.querySelector(':scope > .inline-drawer-header .inline-drawer-icon');
+    const open = getComputedStyle(c).display === 'none'; c.style.display = open ? 'block' : 'none';
+    i.classList.toggle('down', !open); i.classList.toggle('up', open); i.classList.toggle('fa-circle-chevron-down', !open); i.classList.toggle('fa-circle-chevron-up', open);
+});
+const pic = (label, hue) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="150" height="200"><rect width="150" height="200" fill="hsl(${hue} 25% 32%)"/><text x="75" y="108" font-size="20" text-anchor="middle" fill="hsl(${hue} 30% 80%)" font-family="sans-serif">${label}</text></svg>`);
+const item = (id, name, category, hue, extra = {}) => ({ id, name, category, imagePath: pic(name, hue), description: `${name} description`, addedAt: 1, ...extra });
+const fresh = q.get('fresh') === '1';
+const e2e = q.get('e2e') === '1';
+const INSTRUCTION = `<img data-iig-instruction='{"style":"soft","prompt":"Mira and Kit in a garden","aspect_ratio":"2:3"}' src="[IMG:GEN]">`;
+const sable = fresh ? undefined : {
+    apiType: e2e ? 'openai' : q.get('api') || 'novelai',
+    model: e2e ? 'nano-banana-test' : '',
+    novelaiVia: q.get('via') || 'account',
+    novelaiModel: q.get('model') || 'nai-diffusion-4-5-full',
+    endpoint: e2e ? location.origin + '/mock' : q.get('api') ? 'https://api.example.com' : '', apiKey: e2e || q.get('api') ? 'test-key' : '',
+    perCharacterRefs: { Mira: { charRef: { name: 'Mira, Мира', imagePath: pic('M', 200), imageBase64: '' }, userRef: { name: '', imagePath: '', imageBase64: '' }, npcReferences: [{ name: 'Tess', imagePath: pic('T', 320), imageBase64: '' }] } },
+    wardrobe: {
+        items: [item('a', 'Red dress', 'full', 0, { favourite: true }), item('b', 'Linen shirt', 'top', 40), item('c', 'Jeans', 'bottom', 210), item('d', 'Boots', 'shoes', 25), item('e', 'Silver chain', 'accessories', 180), item('f', 'Braid', 'hair', 280), item('g', 'Old coat', 'full', 100, { hidden: true })],
+        activeOutfits: { Mira: { mode: 'full', botMode: 'full', userMode: 'parts', bot: { full: 'a', accessories: 'e' }, user: { top: 'b', bottom: 'c' } } },
+    },
+};
+const handlers = {};
+const store = sable ? { sable_images: sable } : {};
+const ask = (title, value, input) => new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    const p = document.createElement('p'); p.textContent = title;
+    const t = document.createElement('textarea'); t.value = value || ''; t.hidden = !input;
+    const ok = document.createElement('button'); ok.textContent = 'OK';
+    const no = document.createElement('button'); no.textContent = 'Отмена';
+    ok.onclick = () => { d.remove(); resolve(input ? t.value : true); };
+    no.onclick = () => { d.remove(); resolve(input ? null : false); };
+    d.append(p, t, ok, no); document.body.append(d); d.showModal();
+});
+const context = {
+    extensionSettings: store,
+    saveSettingsDebounced() {},
+    getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
+    characterId: q.get('nochat') === '1' ? undefined : 0,
+    characters: q.get('twin') === '1' ? [{ name: 'Mira', avatar: 'Mira_1.png' }, { name: 'Mira', avatar: 'Mira.png' }] : [{ name: 'Mira', avatar: 'Mira.png' }, { name: 'Else', avatar: 'Else.png' }],
+    name1: 'Kit',
+    chat: [{ is_user: false, mes: e2e ? `Hello. ${INSTRUCTION}` : 'Hello.' }],
+    chatMetadata: {},
+    saveChat: async () => {},
+    setExtensionPrompt() {},
+    POPUP_TYPE: { INPUT: 'input', CONFIRM: 'confirm' }, POPUP_RESULT: { AFFIRMATIVE: 1 },
+    callGenericPopup: (title, type, value) => ask(title, value, type === 'input'),
+    event_types: { APP_READY: 'app_ready', CHAT_CHANGED: 'chat_changed', GENERATION_STARTED: 'gen', CHARACTER_MESSAGE_RENDERED: 'rendered', MESSAGE_UPDATED: 'upd', MESSAGE_EDITED: 'edit', MESSAGE_SWIPED: 'swipe' },
+    eventSource: { on(e, f) { (handlers[e] ||= []).push(f); }, makeLast(e, f) { this.on(e, f); }, emit(e, ...a) { (handlers[e] || []).forEach(f => f(...a)); } },
+};
+window.SillyTavern = { getContext: () => context };
+window.toastr = Object.fromEntries(['info', 'success', 'warning', 'error'].map(k => [k, (text) => console.log(`toast ${k}: ${text}`)]));
+document.getElementById('chat').innerHTML = `<div class="mes" mesid="0"><div class="extraMesButtons"></div><div class="mes_text">${context.chat[0].mes}</div></div>`;
+</script>
+<script type="module">
+await import('../index.js');
+SillyTavern.getContext().eventSource.emit('app_ready');
+if (new URLSearchParams(location.search).get('e2e') === '1') SillyTavern.getContext().eventSource.emit('rendered', 0);
+window.lookReady = true;
+</script>
+</body>
+</html>

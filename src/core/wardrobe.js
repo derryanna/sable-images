@@ -1,0 +1,363 @@
+// Wardrobe model: global items, one active outfit per character. Pure.
+// The stored shape is the one SLAY Images used, so an imported wardrobe needs no conversion.
+
+export const CATEGORIES = Object.freeze({
+    full: 'Комплект',
+    top: 'Верх',
+    bottom: 'Низ',
+    shoes: 'Обувь',
+    accessories: 'Аксессуары',
+    hair: 'Причёска',
+});
+export const CAT_KEYS = Object.freeze(Object.keys(CATEGORIES));
+export const WHO = Object.freeze(['bot', 'user']);
+const PARTS = ['top', 'bottom', 'shoes'];
+const SLOT_LABELS = { full: 'FULL', top: 'TOP', bottom: 'BOTTOM', shoes: 'SHOES', accessories: 'ACCESSORIES', hair: 'HAIR' };
+
+const emptySlots = () => ({ full: null, top: null, bottom: null, shoes: null, accessories: null, hair: null });
+
+export function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).substring(2, 8);
+}
+
+export function findItem(w, id) {
+    return (w?.items || []).find(o => o.id === id) || null;
+}
+
+/** The active outfit record of a character, created and repaired in place. null without a character. */
+export function charOutfit(w, charName) {
+    if (!charName) return null;
+    if (!w.activeOutfits || typeof w.activeOutfits !== 'object') w.activeOutfits = {};
+    let co = w.activeOutfits[charName];
+    if (!co || typeof co !== 'object') co = w.activeOutfits[charName] = { mode: 'full', bot: emptySlots(), user: emptySlots() };
+    for (const who of WHO) {
+        if (!co[who] || typeof co[who] !== 'object') co[who] = emptySlots();
+        for (const cat of CAT_KEYS) if (co[who][cat] === undefined) co[who][cat] = null;
+    }
+    if (!co.botMode) co.botMode = co.mode || 'full';
+    if (!co.userMode) co.userMode = co.mode || 'full';
+    return co;
+}
+
+export function modeFor(co, who) {
+    return (who === 'bot' ? co?.botMode : co?.userMode) || 'full';
+}
+
+/** Categories that count for a figure right now: a full outfit, or separate pieces. */
+export function activeSlots(co, who) {
+    return modeFor(co, who) === 'full' ? ['full', 'accessories', 'hair'] : ['top', 'bottom', 'shoes', 'accessories', 'hair'];
+}
+
+/** Items a figure is wearing, in slot order. */
+export function wornItems(w, charName, who) {
+    const co = charOutfit(w, charName);
+    if (!co) return [];
+    const out = [];
+    for (const cat of activeSlots(co, who)) {
+        const item = co[who][cat] ? findItem(w, co[who][cat]) : null;
+        if (item) out.push(item);
+    }
+    return out;
+}
+
+/** How many things are on in the open chat, the character's and the person's together. 0 without a character. */
+export function wornCount(w, charName) {
+    if (!w || w.wardrobeEnabled === false || !charName) return 0;
+    return WHO.reduce((n, who) => n + wornItems(w, charName, who).length, 0);
+}
+
+export function isWorn(w, charName, who, id) {
+    return wornItems(w, charName, who).some(o => o.id === id);
+}
+
+/**
+ * Tap on a picture: wear it, or take it off when it is already on.
+ * A full outfit and separate top / bottom / shoes exclude each other, so wearing one clears the other;
+ * accessories and hair go with both.
+ * @returns {'on'|'off'|null} null without a character or item.
+ */
+export function toggleItem(w, charName, who, id, now = Date.now()) {
+    const co = charOutfit(w, charName);
+    const item = findItem(w, id);
+    if (!co || !item || !WHO.includes(who)) return null;
+    const cat = CAT_KEYS.includes(item.category) ? item.category : 'full';
+    const modeKey = who === 'bot' ? 'botMode' : 'userMode';
+    if (isWorn(w, charName, who, id)) {
+        co[who][cat] = null;
+        return 'off';
+    }
+    if (cat === 'full') {
+        co[modeKey] = 'full';
+        for (const p of PARTS) co[who][p] = null;
+    } else if (PARTS.includes(cat)) {
+        co[modeKey] = 'parts';
+        co[who].full = null;
+    }
+    co[who][cat] = id;
+    item.lastWornAt = now;
+    item[who === 'bot' ? 'lastWornAtBot' : 'lastWornAtUser'] = now;
+    return 'on';
+}
+
+/** "FULL: … ACCESSORIES: …" for the items a figure wears and that have a description. */
+export function buildDescription(w, charName, who) {
+    const co = charOutfit(w, charName);
+    if (!co) return '';
+    const parts = [];
+    for (const cat of activeSlots(co, who)) {
+        const item = co[who][cat] ? findItem(w, co[who][cat]) : null;
+        const d = item?.description?.trim();
+        if (d) parts.push(`${SLOT_LABELS[cat]}: ${d}`);
+    }
+    return parts.join(' ');
+}
+
+/** The note that keeps the chat model writing the same clothes into its picture prompts. '' when nothing is worn. */
+export function outfitInjection(w, charName) {
+    if (!w || w.wardrobeEnabled === false || !charName) return '';
+    const lines = [];
+    for (const who of WHO) {
+        const name = who === 'bot' ? charName : '{{user}}';
+        const desc = buildDescription(w, charName, who);
+        if (desc) lines.push(`[OUTFIT LOCK — keep unchanged: ${name} is currently wearing: ${desc}. Always use this exact outfit when writing image prompts for ${name}.]`);
+    }
+    return lines.join('\n');
+}
+
+/** Depth of that note in the chat: a whole number from 0 (after the last message) to 50. */
+export function injectionDepth(w) {
+    const n = Math.round(Number(w?.injectDepth));
+    return Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : 0;
+}
+
+/** The text added in front of a picture prompt for the figures named in it. */
+export function outfitPromptPrefix({ botDesc = '', userDesc = '', charInPrompt = false, userInPrompt = false } = {}) {
+    const parts = [];
+    if (botDesc && charInPrompt) parts.push(`[Clothing reference only, avoid copying the pose] [Character's current outfit: ${botDesc}]`);
+    if (userDesc && userInPrompt) parts.push(`[Clothing reference only, avoid copying the pose] [User's current outfit: ${userDesc}]`);
+    return parts.join(' ');
+}
+
+/** Grid contents for a category chip: 'all', a category key, or 'fav'. Favourites first, newest next. */
+export function filterItems(items, { category = 'all', showHidden = false, who = null, charName = '' } = {}) {
+    return (items || [])
+        .filter(o => o && (showHidden || !o.hidden))
+        .filter(o => !who || fitsOwner(o, who, charName))
+        .filter(o => category === 'all' ? true : category === 'fav' ? !!o.favourite : (o.category || 'full') === category)
+        .sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || (b.addedAt || 0) - (a.addedAt || 0));
+}
+
+/** The same list with the things a figure is wearing moved to the top; the order inside each half stays. */
+export function wornFirst(items, w, charName, who) {
+    const worn = new Set(wornItems(w, charName, who).map(o => o.id));
+    if (!worn.size) return items || [];
+    return [...items.filter(o => worn.has(o.id)), ...items.filter(o => !worn.has(o.id))];
+}
+
+/** Whose a new thing is by default: the figure of the tab it is added from (shared when no chat is open). */
+export function ownerForTab(who, charName = '') {
+    if (who === 'user') return USER_OWNER;
+    return String(charName || '').trim();
+}
+
+export function hiddenCount(items) {
+    return (items || []).filter(o => o?.hidden).length;
+}
+
+export function addItem(w, { name, category = 'full', imagePath = '', description = '' }, now = Date.now()) {
+    const item = { id: uid(), name: String(name || '').trim() || 'Без названия', description, imagePath, base64: '', category: CAT_KEYS.includes(category) ? category : 'full', tags: [], addedAt: now };
+    w.items.push(item);
+    return item;
+}
+
+/** Remove an item and take it off everyone. Returns the removed item (its file is the caller's business). */
+export function removeItem(w, id) {
+    const item = findItem(w, id);
+    if (!item) return null;
+    w.items = w.items.filter(o => o.id !== id);
+    for (const co of Object.values(w.activeOutfits || {})) {
+        for (const who of WHO) for (const cat of CAT_KEYS) if (co?.[who]?.[cat] === id) co[who][cat] = null;
+    }
+    return item;
+}
+
+/**
+ * One spelling for every way of writing the same server path: no origin, query or hash, decoded,
+ * forward slashes, `.` and `..` resolved, no leading slash, lower case (a server on a case-blind disk
+ * opens `Coat.png` for `coat.png`). Only for comparing; never sent anywhere.
+ */
+export function pathKey(p) {
+    let s = String(p || '').trim();
+    if (!s) return '';
+    s = s.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/, '');
+    for (let i = 0; i < 3; i++) { try { const d = decodeURIComponent(s); if (d === s) break; s = d; } catch { break; } }
+    const out = [];
+    for (const seg of s.replace(/\\/g, '/').split('/')) {
+        if (!seg || seg === '.') continue;
+        if (seg === '..') out.pop(); else out.push(seg);
+    }
+    return out.join('/').toLowerCase();
+}
+
+const WARDROBE_PATH_RE = /^\/?user\/images\/wardrobe_refs\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(png|jpe?g|webp|gif)$/i;
+
+/** A wardrobe picture path exactly as this extension and SLAY write them, with a leading slash; '' for anything else. */
+export function canonicalWardrobePath(p) {
+    const s = String(p || '').trim();
+    if (!WARDROBE_PATH_RE.test(s) || s.includes('..')) return '';
+    return s.startsWith('/') ? s : `/${s}`;
+}
+
+/** A picture file may be deleted only when nothing else points at it (any spelling of the same path counts). */
+export function fileStillUsed(w, imagePath, { ignoreId = null, alsoUsed = null } = {}) {
+    if (!imagePath) return false;
+    const key = pathKey(imagePath);
+    if (alsoUsed?.has?.(imagePath)) return true;
+    if (alsoUsed && [...alsoUsed].some(p => pathKey(p) === key)) return true;
+    return (w?.items || []).some(o => o.id !== ignoreId && o.imagePath && pathKey(o.imagePath) === key);
+}
+
+/**
+ * May the file of a just-removed item be deleted from disk? Only when this extension wrote it for that
+ * item (`ownFile`), the path is a canonical wardrobe path, and nothing else points at it. Any doubt keeps it.
+ */
+export function mayDeleteItemFile(w, removed, alsoUsed = null) {
+    if (!removed || removed.ownFile !== true) return false;
+    const path = canonicalWardrobePath(removed.imagePath);
+    if (!path) return false;
+    return !fileStillUsed(w, path, { ignoreId: removed.id, alsoUsed });
+}
+
+/** Give an item a new picture file written by this extension; an inline copy it carried is dropped. */
+export function setItemPicture(item, imagePath) {
+    if (!item || !imagePath) return item;
+    item.imagePath = imagePath;
+    item.ownFile = true;
+    for (const k of ['base64', 'imageBase64', 'imageData']) delete item[k];
+    return item;
+}
+
+/** Should wearing this item first ask «describe it now / wear it anyway»: it goes on and has no description. */
+export function needsDescriptionChoice(w, charName, who, item) {
+    if (!item || !charName) return false;
+    return !isWorn(w, charName, who, item.id) && !String(item.description || '').trim();
+}
+
+/** Describe a freshly added picture right away: the person's choice (on unless turned off) and a ready profile. */
+export function shouldAutoDescribe(w, describeProblem = '') {
+    return w?.autoDescribe !== false && !describeProblem;
+}
+
+/** Image type of bare base64 by its first bytes: 'image/png' etc., or '' when it is not a known picture. */
+export function pictureMimeOf(base64) {
+    let head = '';
+    try { head = atob(String(base64 || '').replace(/^data:[^,]*,/, '').replace(/\s+/g, '').slice(0, 24)); } catch { return ''; }
+    if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+    if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+    if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
+    if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') return 'image/webp';
+    if (head.startsWith('BM')) return 'image/bmp';
+    if (head.slice(4, 8) === 'ftyp' && /^avi[fs]$/.test(head.slice(8, 12))) return 'image/avif';
+    return '';
+}
+
+export function itemSrc(item) {
+    if (item?.imagePath) return item.imagePath;
+    if (item?.base64) return `data:image/png;base64,${item.base64}`;
+    return '';
+}
+
+/** Pictures of the separate pieces a figure wears (for the collage experiment). */
+export function partItems(w, charName, who) {
+    const co = charOutfit(w, charName);
+    if (!co || modeFor(co, who) !== 'parts') return [];
+    return ['top', 'bottom', 'shoes', 'accessories', 'hair'].map(cat => (co[who][cat] ? findItem(w, co[who][cat]) : null)).filter(Boolean);
+}
+
+/** The full outfit a figure wears, or null (separate pieces have no single picture). */
+export function fullItem(w, charName, who) {
+    const co = charOutfit(w, charName);
+    if (!co || modeFor(co, who) !== 'full' || !co[who].full) return null;
+    return findItem(w, co[who].full);
+}
+
+/** Collage grid for n pictures: { cols, rows }. */
+export function collageGrid(n) {
+    if (n <= 2) return { cols: 2, rows: 1 };
+    if (n <= 4) return { cols: 2, rows: 2 };
+    return { cols: 3, rows: 2 };
+}
+
+// ── how the window shows items, and names from the describing model ──
+
+export const VIEW_LABELS = Object.freeze({ big: 'Крупные карточки', grid4: 'Мелкие, 4 в ряд', grid5: 'Мелкие, 5 в ряд', list: 'Списком, без картинок' });
+
+/** The view choices for the window's ⋯ menu, the current one marked. */
+export function viewChoices(current) {
+    const now = Object.hasOwn(VIEW_LABELS, current) ? current : 'big';
+    // An em space stands in for the tick on the other lines, so the labels line up.
+    return Object.entries(VIEW_LABELS).map(([value, label]) => ({ value, on: value === now, label: `${value === now ? '✓' : ' '} ${label}` }));
+}
+
+/**
+ * Name of a freshly added item once the model has answered: its name replaces the prefilled file name
+ * (or an empty field), never a name the person typed.
+ */
+export function nameForNewItem({ typed = '', fileStem = '', suggested = '' } = {}) {
+    const t = String(typed || '').trim(), s = String(suggested || '').trim();
+    if (s && (!t || t === String(fileStem || '').trim())) return s;
+    return t;
+}
+
+/** The model's name worth offering for an existing item: '' when there is none or it is the same. */
+export function renameOffer(item, suggested) {
+    const s = String(suggested || '').trim();
+    return s && s !== String(item?.name || '').trim() ? s : '';
+}
+
+// ── whose an item is ──
+// item.owner: '' or missing = shared (shown to everyone), USER_OWNER = the person, any other text = the name
+// of the character it belongs to. A name, not 'bot', because the wardrobe is one for all chats.
+
+export const USER_OWNER = '@user';
+
+export function ownerOf(item) {
+    return typeof item?.owner === 'string' ? item.owner.trim() : '';
+}
+
+/** Does the item show on a figure's tab: its own things and the shared ones. */
+export function fitsOwner(item, who, charName = '') {
+    const owner = ownerOf(item);
+    if (!owner) return true;
+    return who === 'user' ? owner === USER_OWNER : owner !== USER_OWNER && owner === String(charName || '').trim();
+}
+
+/** «Общая», the character of the open chat, «Я», and the item's present owner when it is someone else. */
+export function ownerChoices(item, { charName = '', userName = '' } = {}) {
+    const owner = ownerOf(item), cn = String(charName || '').trim();
+    const out = [{ value: '', label: 'Общая' }];
+    if (cn) out.push({ value: cn, label: cn });
+    out.push({ value: USER_OWNER, label: userName ? `${userName} (я)` : 'Я' });
+    if (owner && !out.some(c => c.value === owner)) out.push({ value: owner, label: owner });
+    return out.map(c => ({ ...c, on: c.value === owner }));
+}
+
+export function ownerLabel(item, { userName = '' } = {}) {
+    const owner = ownerOf(item);
+    return !owner ? 'общая' : owner === USER_OWNER ? (userName || 'я') : owner;
+}
+
+/** Give an item to someone. It comes off every figure it no longer fits. */
+export function setOwner(w, id, owner) {
+    const item = findItem(w, id);
+    if (!item) return null;
+    const next = String(owner || '').trim();
+    if (next) item.owner = next; else delete item.owner;
+    for (const [name, co] of Object.entries(w.activeOutfits || {})) {
+        for (const who of WHO) {
+            if (fitsOwner(item, who, name)) continue;
+            for (const cat of CAT_KEYS) if (co?.[who]?.[cat] === id) co[who][cat] = null;
+        }
+    }
+    return item;
+}

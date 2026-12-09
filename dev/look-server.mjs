@@ -1,0 +1,42 @@
+// Look-only page: serves the extension next to a fake tavern (dev/look.html). Nothing here ships.
+// npm run look  →  http://localhost:8791/dev/look.html
+
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const PORT = Number(process.env.PORT || 8791);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+
+// 64×64 grey PNG.
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsIvt2xDmNYJvYbACS/W8FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywKpDwF4FxYNTQAAAABJRU5ErkJggg==';
+const last = {};
+const json = (res, data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+
+createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    // A pretend nai-vibe plugin, so the vibes and references windows have something to show.
+    if (url.pathname === '/api/plugins/nai-vibe/vibes') return json(res, [{ name: 'soft-light.naiv4vibe', strength: 0.6, models: ['v4-5full'] }, { name: 'ink.naiv4vibe', strength: 0.4, models: ['v4-5full'] }]);
+    if (url.pathname === '/api/plugins/nai-vibe/refs') return json(res, [{ name: 'hero.png' }]);
+    // A pretend picture service and a pretend tavern upload, for ?e2e=1: one picture drawn end to end.
+    if (url.pathname === '/mock/last') return json(res, last);
+    if (req.method === 'POST' && (url.pathname.startsWith('/mock/') || url.pathname === '/api/images/upload')) {
+        let raw = ''; for await (const chunk of req) raw += chunk;
+        let body = {}; try { body = JSON.parse(raw); } catch { /* form data */ }
+        if (url.pathname === '/api/images/upload') { last.upload = { format: body.format, folder: body.ch_name, bytes: String(body.image || '').length }; return json(res, { path: '/mock/saved.png' }); }
+        const content = body.messages?.[0]?.content || [];
+        last.request = { path: url.pathname, model: body.model, text: content.find(c => c.type === 'text')?.text, images: content.filter(c => c.type === 'image_url').length };
+        return json(res, { choices: [{ message: { images: [{ image_url: { url: `data:image/png;base64,${PNG}` } }] } }] });
+    }
+    if (url.pathname === '/mock/saved.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); }
+    if (url.pathname.startsWith('/api/')) return json(res, { error: 'look-only page' }, 404);
+    const file = normalize(join(ROOT, decodeURIComponent(url.pathname)));
+    if (file !== ROOT && !file.startsWith(ROOT + sep)) { res.writeHead(403); return res.end(); }
+    try {
+        const data = await readFile(file);
+        res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        res.end(data);
+    } catch { res.writeHead(404); res.end('not found'); }
+}).listen(PORT, 'localhost', () => console.log(`look page: http://localhost:${PORT}/dev/look.html`));

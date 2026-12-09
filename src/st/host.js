@@ -1,0 +1,142 @@
+// The only place that talks to SillyTavern's context. Everything else goes through these functions.
+
+import { ensureSettings, SETTINGS_KEY, EXT_NAME } from '../core/settings.js';
+import { hasSlayData, importFromSlay, moveFlatRefsOnce, slayWardrobeNoteOn, SLAY_IMAGE_KEY, SLAY_WARDROBE_KEY } from '../core/migrate.js';
+import { REFS_BACKUP_KEY, refsBackup, restoreRefs, portraitsKey } from '../core/portraits.js';
+import { imageFolderFor } from '../core/names.js';
+
+export const ctx = () => globalThis.SillyTavern.getContext();
+
+let importedNow = false;
+let refsRestored = false;
+let portraitsSeen = null;   // the portrait slots as this tab last knew them; null until the first read
+
+/** Live settings. On the very first run SLAY Images' settings are copied over (SLAY's own stay as they are). */
+export function getSettings() {
+    const store = ctx().extensionSettings;
+    let justImported = false;
+    if (!store[SETTINGS_KEY] && hasSlayData(store)) {
+        store[SETTINGS_KEY] = importFromSlay(store[SLAY_IMAGE_KEY], store[SLAY_WARDROBE_KEY]);
+        importedNow = true;
+        justImported = true;
+    }
+    const s = ensureSettings(store);
+    let dirty = justImported;
+    // Once per page load: portraits chosen just before the tab was killed come back from the local copy.
+    if (!refsRestored) {
+        refsRestored = true;
+        try { const raw = globalThis.localStorage?.getItem(REFS_BACKUP_KEY); if (raw && restoreRefs(s, JSON.parse(raw))) dirty = true; } catch (e) { console.warn(`[${EXT_NAME}] portrait backup not read`, e); }
+        portraitsSeen = portraitsKey(s);
+    }
+    // SLAY's old flat portraits go into the first character opened, once.
+    if (!s.flatRefsMigrated && moveFlatRefsOnce(s, charName())) dirty = true;
+    if (dirty) save();
+    return s;
+}
+
+/** True once, right after the import happened in this page load. */
+export function takeImportedFlag() {
+    const v = importedNow;
+    importedNow = false;
+    return v;
+}
+
+/** Copy SLAY's settings again, replacing this extension's (console: sableImages.importFromSlay()). */
+export function reimportFromSlay() {
+    const store = ctx().extensionSettings;
+    if (!hasSlayData(store)) return false;
+    store[SETTINGS_KEY] = importFromSlay(store[SLAY_IMAGE_KEY], store[SLAY_WARDROBE_KEY]);
+    save();
+    return true;
+}
+
+/** A synchronous local copy of the portrait slots: the tavern's own save is delayed and a phone can kill the tab first. */
+function backupRefs() {
+    try {
+        const s = ctx().extensionSettings?.[SETTINGS_KEY];
+        if (!s || !globalThis.localStorage || portraitsSeen === null) return;
+        // Portraits unchanged in this tab: nothing is written and nothing is stamped.
+        const now = portraitsKey(s);
+        if (now === portraitsSeen) return;
+        globalThis.localStorage.setItem(REFS_BACKUP_KEY, JSON.stringify(refsBackup(s)));
+        portraitsSeen = now;
+    } catch (e) { console.warn(`[${EXT_NAME}] portrait backup not written`, e); }
+}
+
+export function save() {
+    backupRefs();
+    try { ctx().saveSettingsDebounced(); } catch (e) { console.warn(`[${EXT_NAME}] save failed`, e); }
+}
+
+export function headers() {
+    return ctx().getRequestHeaders();
+}
+
+export function charName() {
+    const c = ctx();
+    return c.characterId !== undefined && c.characters?.[c.characterId] ? (c.characters[c.characterId].name || '') : '';
+}
+
+/** Folder for this chat's generated pictures (see imageFolderFor). */
+export function imageFolder() {
+    const c = ctx();
+    return c.characterId !== undefined ? imageFolderFor(c.characters?.[c.characterId], c.characters) : '';
+}
+
+export function userName() {
+    const c = ctx();
+    return String(c.name1 || c.user_name || c.chatMetadata?.user_name || '').trim();
+}
+
+/** SLAY Images running in the same page: two extensions would both draw every picture. */
+export function slayIsRunning() {
+    return Boolean(globalThis.slayWardrobe) && ctx().extensionSettings?.[SLAY_IMAGE_KEY]?.enabled !== false;
+}
+
+/** SLAY's wardrobe writing its own outfit note, whatever its picture switch says. */
+export function slayWardrobeIsActive() {
+    return slayWardrobeNoteOn(ctx().extensionSettings, globalThis.slayWardrobe);
+}
+
+/** Popup content as text: names from imports or models must never become page markup. */
+function asText(text) {
+    if (typeof document === 'undefined') return text;
+    const el = document.createElement('div');
+    el.textContent = String(text ?? '');
+    return el;
+}
+
+export function toast(kind, text, ms = 3000) {
+    const t = globalThis.toastr;
+    if (t?.[kind]) t[kind](text, EXT_NAME, { timeOut: ms });
+    else console.log(`[${EXT_NAME}] ${kind}: ${text}`);
+}
+
+const LOG_MAX = 200;
+const logBuffer = [];
+export function log(level, ...args) {
+    const line = `[${new Date().toISOString()}] [${level}] ${args.map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`;
+    logBuffer.push(line);
+    if (logBuffer.length > LOG_MAX) logBuffer.shift();
+    (level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.log)(`[${EXT_NAME}]`, ...args);
+}
+export const getLog = () => logBuffer.join('\n');
+
+/** Ask for a line of text with the tavern's own popup. null when cancelled. */
+export async function askText(title, value = '', { rows = 1 } = {}) {
+    const c = ctx();
+    if (typeof c.callGenericPopup === 'function' && c.POPUP_TYPE) {
+        const r = await c.callGenericPopup(asText(title), c.POPUP_TYPE.INPUT, value, { rows });
+        return typeof r === 'string' ? r : null;
+    }
+    return globalThis.prompt(title, value);
+}
+
+export async function confirmBox(text) {
+    const c = ctx();
+    if (typeof c.callGenericPopup === 'function' && c.POPUP_TYPE) {
+        const r = await c.callGenericPopup(asText(text), c.POPUP_TYPE.CONFIRM);
+        return r === true || r === 1 || r === c.POPUP_RESULT?.AFFIRMATIVE;
+    }
+    return globalThis.confirm(text);
+}

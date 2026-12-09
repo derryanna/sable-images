@@ -1,0 +1,181 @@
+/* Sable Images. Fields, buttons, checkboxes and the folding drawer are the tavern's own
+   (.text_pole, .menu_button, .checkbox_label, .inline-drawer), so the theme and the font scale apply by themselves.
+   This file only lays things out; the few colours it needs are the theme's variables. */
+
+.sbi {
+    --sbi-text: var(--SmartThemeBodyColor, #dcdcd2);
+    --sbi-tint: var(--SmartThemeBlurTintColor, #171717);
+    --sbi-accent: var(--SmartThemeQuoteColor, #e0a25c);
+    --sbi-warn: var(--SmartThemeEmColor, var(--sbi-accent));
+    --sbi-line: var(--SmartThemeBorderColor, color-mix(in srgb, var(--sbi-text) 22%, transparent));
+    --sbi-dim: color-mix(in srgb, var(--sbi-text) 62%, transparent);
+    --sbi-field: color-mix(in srgb, var(--sbi-text) 7%, transparent);
+    --sbi-accent-ink: var(--sbi-tint);
+    --sbi-h: 36px;
+    box-sizing: border-box;
+    text-align: left;
+}
+.sbi *, .sbi *::before, .sbi *::after { box-sizing: border-box; }
+
+/* layout of the tavern's controls */
+.sbi .sbi-in { margin: 0; width: 100%; min-width: 0; min-height: var(--sbi-h); }
+.sbi select.sbi-in { text-overflow: ellipsis; }
+.sbi textarea.sbi-in { min-height: 96px; resize: vertical; }
+.sbi .sbi-btn { margin: 0; width: auto; min-width: 0; min-height: var(--sbi-h); padding-inline: 10px; white-space: nowrap; }
+.sbi .sbi-btn.full { width: 100%; }
+.sbi .sbi-btn.icon { width: var(--sbi-h); padding: 0; flex: none; }
+.sbi .sbi-check { display: flex; align-items: center; gap: 8px; margin: 0; min-height: var(--sbi-h); }
+.sbi input[type="checkbox"] { flex: none; margin: 0; }
+
+/* ── settings panel (inside the tavern's own drawer) ── */
+.sbi-top { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.sbi-card { margin: 0; border-top: 1px solid var(--sbi-line); }
+.sbi-card[open] { padding-bottom: 8px; }
+.sbi-card > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: var(--sbi-h); cursor: pointer; }
+.sbi-card > summary::-webkit-details-marker { display: none; }
+.sbi-card > summary::after { content: "›"; opacity: .6; transition: transform .15s; }
+.sbi-card[open] > summary::after { transform: rotate(90deg); }
+.sbi-t { font-weight: 700; white-space: nowrap; }
+.sbi-s { opacity: .6; margin-left: auto; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.sbi-row { display: grid; grid-template-columns: 8em minmax(0, 1fr); align-items: center; gap: 8px; padding: 2px 0; }
+.sbi-row.pick { grid-template-columns: 8em minmax(0, 1fr) auto; }
+.sbi-row.wide { grid-template-columns: minmax(0, 1fr) auto; }
+.sbi-row.two > .sbi-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+.sbi .sbi-k { opacity: .7; margin: 0; font-weight: 400; }
+.sbi .sbi-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sbi .sbi-hint { opacity: .7; padding: 4px 0; margin: 0; }
+.sbi .sbi-hint.warn { opacity: 1; color: var(--sbi-warn); }
+
+/* one choice out of a few: the tavern's buttons side by side, the chosen one in the theme's quote colour */
+.sbi-seg { display: flex; min-width: 0; }
+.sbi .sbi-seg .menu_button { flex: 1 1 0; margin: 0; min-width: 0; width: auto; min-height: var(--sbi-h); padding-inline: 4px; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbi .sbi-seg .menu_button + .menu_button { border-left: 0; }
+.sbi .sbi-seg .menu_button:first-child { border-radius: 5px 0 0 5px; }
+.sbi .sbi-seg .menu_button:last-child { border-radius: 0 5px 5px 0; }
+/* Chosen: a ring in the theme's quote colour. Text and fill stay the theme's own, so it reads on any theme. */
+.sbi .sbi-seg .menu_button.on, .sbi .sbi-chip.on { box-shadow: inset 0 0 0 2px var(--sbi-accent); font-weight: 700; filter: none; position: relative; }
+.sbi .sbi-seg .menu_button:not(.on), .sbi .sbi-chip:not(.on) { opacity: .65; }
+
+.sbi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sbi .sbi-chip { margin: 0; width: auto; padding-inline: 10px; border-radius: 999px; white-space: nowrap; }
+
+.sbi-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; padding-top: 6px; }
+.sbi-four label { display: block; opacity: .7; margin: 0 0 2px; font-weight: 400; }
+
+/* ── windows (wardrobe, portraits, pickers) ── */
+/* The tavern's page root has a transform and no height of its own, so "inset: 0" would collapse this to nothing:
+   the size is given outright. */
+.sbi-overlay { color: var(--sbi-text); position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 9990; display: flex; align-items: flex-start; justify-content: center; padding: max(10px, env(safe-area-inset-top)) 8px 10px; overflow: hidden; box-sizing: border-box; background: color-mix(in srgb, var(--sbi-tint) 55%, transparent); }
+/* The window never grows past the screen: its header stays put and only the body scrolls. */
+.sbi-win { display: flex; flex-direction: column; box-sizing: border-box; max-height: 100%; min-height: 0; width: 100%; max-width: 430px; margin: auto 0; padding: 10px; border: 1px solid var(--sbi-line); border-radius: 12px; background: var(--sbi-tint); backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px)); }
+.sbi-winhead { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex: none; }
+.sbi-winhead b { margin-right: auto; font-weight: 700; padding-left: 2px; }
+.sbi-winbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sbi-winbody > * + * { margin-top: 8px; }
+
+/* ── the crop frame (new wardrobe picture, «Обрезать») ── */
+.sbi-crop-stage { display: flex; justify-content: center; padding: 12px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); }
+.sbi-crop-pic { position: relative; line-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: move; }
+.sbi-crop-pic > img { display: block; max-width: 100%; max-height: 46vh; max-height: 46dvh; width: auto; height: auto; pointer-events: none; }
+.sbi-crop-shade { position: absolute; pointer-events: none; background: color-mix(in srgb, var(--sbi-tint) 72%, transparent); }
+.sbi-crop-frame { position: absolute; border: 2px solid var(--sbi-accent); }
+.sbi-crop-knob { position: absolute; width: 36px; height: 36px; margin: -18px; display: grid; place-items: center; }
+.sbi-crop-knob::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--sbi-accent); border: 2px solid var(--sbi-tint); }
+.sbi-crop-knob.tl { left: 0; top: 0; cursor: nwse-resize; }
+.sbi-crop-knob.tr { left: 100%; top: 0; cursor: nesw-resize; }
+.sbi-crop-knob.bl { left: 0; top: 100%; cursor: nesw-resize; }
+.sbi-crop-knob.br { left: 100%; top: 100%; cursor: nwse-resize; }
+.sbi-crop-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.sbi-crop-size { margin-right: auto; opacity: .7; }
+
+.sbi-menu { position: fixed; z-index: 9995; min-width: 180px; max-width: calc(100vw - 16px); padding: 4px; border: 1px solid var(--sbi-line); border-radius: 10px; background: var(--sbi-tint); backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px)); box-shadow: 0 6px 18px color-mix(in srgb, var(--sbi-tint) 70%, transparent); }
+.sbi .sbi-menu button, .sbi-menu button { display: block; width: 100%; min-height: var(--sbi-h); padding: 0 10px; margin: 0; border: 0; border-radius: 6px; background: none; color: var(--sbi-text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbi-menu button:hover, .sbi-menu button:focus-visible { background: var(--sbi-field); outline: none; }
+.sbi-menu button.danger { color: var(--sbi-warn); }
+
+/* wardrobe */
+#sable_images_wand { position: relative; }
+#sable_images_wand .sbi-badge { position: absolute; top: -2px; right: -4px; min-width: 1.5em; padding: 0 3px; border-radius: 1em; box-sizing: border-box; font: 600 9px/1.5em sans-serif; text-align: center; background: var(--SmartThemeQuoteColor, currentColor); color: var(--SmartThemeBlurTintColor, #000); pointer-events: none; }
+.sbi-worn { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: var(--sbi-h); padding: 4px 8px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); }
+.sbi-worn .sbi-k { margin-right: 2px; }
+.sbi-sent { padding: 6px 8px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); overflow-wrap: anywhere; }
+.sbi-sent .sbi-k { opacity: .7; margin-bottom: 2px; }
+.sbi-tag { padding: 1px 8px; border-radius: 10px; border: 1px solid var(--sbi-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sbi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sbi .sbi-item { position: relative; display: block; padding: 0; margin: 0; border: 1px solid var(--sbi-line); border-radius: 8px; overflow: hidden; background: var(--sbi-field); color: inherit; cursor: pointer; text-align: left; font-family: inherit; }
+.sbi-item .sbi-pic { aspect-ratio: 3 / 4; display: flex; align-items: center; justify-content: center; color: var(--sbi-dim); overflow: hidden; }
+.sbi-item .sbi-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sbi-item .sbi-nm { display: block; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--sbi-line); }
+.sbi-item.on { outline: 2px solid var(--sbi-accent); outline-offset: -2px; }
+.sbi-item.on .sbi-nm::before { content: "✓ "; color: var(--sbi-accent); }
+.sbi-item.hid { opacity: .5; }
+.sbi-item.add { border-style: dashed; }
+.sbi-item.add .sbi-pic { font-size: 1.6em; }
+.sbi .sbi-more { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; padding: 0; margin: 0; border-radius: 13px; border: 1px solid var(--sbi-line); background: var(--sbi-tint); color: var(--sbi-text); line-height: 1; cursor: pointer; }
+.sbi .sbi-star { position: absolute; top: 5px; left: 6px; color: var(--sbi-warn); text-shadow: 0 0 3px var(--sbi-tint); pointer-events: none; }
+
+/* portraits and list rows */
+.sbi-person { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--sbi-line); }
+.sbi-person:last-of-type { border-bottom: 0; }
+.sbi .sbi-ava { width: 40px; height: 40px; padding: 0; margin: 0; border-radius: 8px; border: 1px solid var(--sbi-line); background: var(--sbi-field); color: var(--sbi-dim); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; font-size: 1.4em; }
+.sbi-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sbi .sbi-who { color: var(--sbi-dim); }
+.sbi-person .sbi-in { margin-top: 2px; }
+.sbi-ava.off { opacity: .45; }
+
+.sbi-line { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 3px 0; border-bottom: 1px solid var(--sbi-line); }
+.sbi-line:last-child { border-bottom: 0; }
+.sbi .sbi-line .sbi-pickrow { flex: 1 1 auto; min-width: 0; min-height: var(--sbi-h); font: inherit; padding: 0 6px; margin: 0; border: 0; border-radius: 6px; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbi-line.on .sbi-pickrow { color: var(--sbi-accent); font-weight: 600; }
+.sbi .sbi-line .sbi-favbtn { flex: none; width: var(--sbi-h); min-height: var(--sbi-h); padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; opacity: .45; cursor: pointer; }
+.sbi .sbi-line .sbi-favbtn.on { opacity: 1; color: var(--sbi-accent); }
+.sbi-line.on .sbi-pickrow::before { content: "✓ "; }
+.sbi .sbi-line .sbi-in.num { width: 4.5em; flex: none; }
+.sbi .sbi-line .sbi-in.kind { width: 8em; flex: none; }
+.sbi-line img.sbi-thumb { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex: none; border: 1px solid var(--sbi-line); }
+.sbi .sbi-meta { color: var(--sbi-dim); flex: none; }
+.sbi-actions { display: flex; gap: 6px; }
+.sbi-actions .sbi-btn { flex: 1 1 0; }
+
+/* ── pictures in chat ── */
+.sbi-image { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 6px 0; }
+.sbi-ph { display: flex; align-items: center; gap: 8px; min-height: 38px; margin: 6px 0; padding: 4px 10px; border: 1px dashed var(--sbi-line); border-radius: 8px; background: var(--sbi-field); }
+.sbi-ph .sbi-ph-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbi .sbi-ph-timer { color: var(--sbi-dim); flex: none; font-variant-numeric: tabular-nums; }
+.sbi-ph-error { border-color: var(--sbi-warn); }
+.sbi-spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--sbi-line); border-top-color: var(--sbi-accent); animation: sbi-spin 1s linear infinite; }
+@keyframes sbi-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .sbi-spin { animation: none; }
+    .sbi-card > summary::after { transition: none; }
+}
+
+/* ── Pickers window: icon buttons in the header, leading icons in the ⋯ menu (style/negative picker) ── */
+.sbi-menu .sbi-mi { margin-right: 8px; }
+#sable_images_picker .sbi-winhead .sbi-btn { width: var(--sbi-h); padding: 0; flex: none; }
+
+/* ── Wardrobe views (window ⋯ menu): denser grids, 4 and 5 across, and a text list without pictures ── */
+.sbi .sbi-grid.sbi-grid4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.sbi .sbi-grid.sbi-grid5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.sbi .sbi-grid.sbi-grid4 .sbi-nm, .sbi .sbi-grid.sbi-grid5 .sbi-nm { padding: 2px 4px; }
+.sbi .sbi-grid.sbi-grid4 .sbi-more, .sbi .sbi-grid.sbi-grid5 .sbi-more { top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 11px; }
+.sbi .sbi-grid.sbi-grid4 .sbi-star, .sbi .sbi-grid.sbi-grid5 .sbi-star { top: 2px; left: 4px; }
+.sbi-wlist { display: flex; flex-direction: column; }
+.sbi-wrow { display: flex; align-items: center; gap: 6px; min-height: var(--sbi-h); border-bottom: 1px solid var(--sbi-line); }
+.sbi-wrow:last-child { border-bottom: 0; }
+.sbi .sbi-wrow .sbi-wname { display: block; flex: 1 1 auto; min-width: 0; min-height: var(--sbi-h); padding: 0 6px; margin: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbi-wrow.on .sbi-wname { color: var(--sbi-accent); font-weight: 600; }
+.sbi-wrow.on .sbi-wname::before { content: "✓ "; }
+.sbi-wrow.add .sbi-wname { color: var(--sbi-dim); }
+.sbi-wrow.hid { opacity: .5; }
+.sbi .sbi-wrow .sbi-btn.icon { min-height: 30px; height: 30px; width: 30px; }
+
+/* ── Redraw button on a picture ── */
+.sbi-imgwrap { position: relative; display: inline-block; max-width: 100%; min-width: 44px; min-height: 44px; }
+.sbi-imgwrap > img { display: block; max-width: 100%; }
+/* width: 0 + min-width: 100% = as wide as the block it sits in, without stretching a shrink-to-fit parent. */
+.sbi-stylecap { display: block; width: 0; min-width: 100%; box-sizing: border-box; margin: 2px 0 0; padding: 0 2px; font-size: .72em; line-height: 1.4; opacity: .6; text-align: left; font-style: normal; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbi-redo { position: absolute; top: 6px; left: 6px; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border-radius: 50%; cursor: pointer; opacity: .75;
+    font: inherit; color: var(--SmartThemeBodyColor); background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); }
+.sbi-redo:hover, .sbi-redo:focus-visible { opacity: 1; }
