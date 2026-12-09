@@ -25,33 +25,37 @@ export async function findPictureTag(message, picture) {
     return found;
 }
 
+/** What an instruction says, whatever copy of the message it was read from and wherever its picture is saved. */
+const sameWords = (tag) => JSON.stringify(tag.instruction ?? tag.prompt ?? '');
+
 /**
  * The batch for a message's own «redraw all» button. pictures = what is on screen, each { src, instruction, nth }:
  * every one is looked up the way its own button would, and one stored instruction is counted once however many
- * elements point at it. Stored instructions with no picture on screen (an old text marker) come after them, but only
- * when every picture on screen was found in the stored text: otherwise one of them may be the same picture, and it
- * would be drawn twice.
+ * elements point at it. Stored instructions with no picture on screen (an old text marker) come after them. Only a
+ * stored instruction that says the same as a picture found outside the stored text (in the display copy, or on the
+ * element alone) is left out, once per such picture: it is that very picture, and it would be drawn twice.
  * Returns [{ tag, picture }]; picture is null for an instruction taken from the stored text alone.
  */
 export async function collectPictureTags(message, pictures, { externalBlocks = false } = {}) {
     const seen = new Set();
     const out = [];
-    let allStored = true;
+    const loose = [];   // what the pictures found outside the stored text say
     for (const [n, picture] of (pictures || []).entries()) {
         const [tag] = await findPictureTag(message, picture);
         if (!tag) continue;
         const stored = tag.sourceKey === 'mes' || tag.sourceKey === 'extblocks';
-        if (!stored) allStored = false;
         const key = stored ? `${tag.sourceKey}:${tag.index}` : `screen:${n}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        if (!stored) loose.push(sameWords(tag));
         out.push({ tag, picture });
     }
-    if (!allStored) return out;
     for (const tag of await parseMessageImageTags(message, { externalBlocks, forceAll: true })) {
         const key = `${tag.sourceKey}:${tag.index}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        const twin = loose.indexOf(sameWords(tag));
+        if (twin >= 0) { loose.splice(twin, 1); continue; }
         out.push({ tag, picture: null });
     }
     return out;
@@ -150,18 +154,33 @@ export function addedRoots(records) {
     return out;
 }
 
+/** A path of a picture saved on this tavern: one leading slash, the tavern's own images folder, a picture's extension. */
+export function isSavedPicturePath(src) {
+    const s = String(src || '');
+    return isLiveImagePath(s) && /^\/user\/images\//i.test(s) && !/[\\\s]|\.\./.test(s) && /\.(png|jpe?g|webp|gif|avif)$/i.test(s.split(/[?#]/)[0]);
+}
+
 /**
- * The nearest picture drawn earlier in the chat: the path of the last saved picture in the closest message before
- * `messageId` that has one, '' when there is none. Only `reach` messages back are read. Pictures of the message
- * itself are never taken: they are drawn at the same time, and a redraw must not be fed its own old picture.
+ * The pictures drawn earlier in a chat, nearest first: `earlier` = the messages before the picture's own message
+ * (taken when the draw started). Within a message the last picture comes first. Only `reach` messages back are
+ * read, and only paths of pictures saved on this tavern count: a video, another site's address or anything that
+ * is not a picture file is never a candidate. Pictures of the message itself are not in `earlier`: they are drawn
+ * at the same time, and a redraw must not be fed its own old picture.
  */
-export async function previousPicturePath(chat, messageId, { reach = 30 } = {}) {
-    if (!Array.isArray(chat) || !Number.isInteger(messageId)) return '';
-    for (let i = Math.min(messageId, chat.length) - 1; i >= 0 && i >= messageId - reach; i--) {
-        const tags = await parseMessageImageTags(chat[i], { externalBlocks: true, forceAll: true });
-        const paths = tags.filter(t => t.isNewFormat).sort((a, b) => (a.sourceKey === b.sourceKey ? a.index - b.index : a.sourceKey === 'mes' ? -1 : 1))
-            .map(t => currentSrc(t.fullMatch)).filter(isLiveImagePath);
-        if (paths.length) return paths[paths.length - 1];
+export async function previousPicturePaths(earlier, { reach = 30 } = {}) {
+    const out = [];
+    if (!Array.isArray(earlier)) return out;
+    for (let i = earlier.length - 1; i >= 0 && i >= earlier.length - reach; i--) {
+        const tags = await parseMessageImageTags(earlier[i], { externalBlocks: true, forceAll: true });
+        const paths = tags.filter(t => t.isNewFormat && t.mediaTagName !== 'video').sort((a, b) => (a.sourceKey === b.sourceKey ? a.index - b.index : a.sourceKey === 'mes' ? -1 : 1))
+            .map(t => currentSrc(t.fullMatch)).filter(isSavedPicturePath);
+        for (const p of paths.reverse()) if (!out.includes(p)) out.push(p);
     }
-    return '';
+    return out;
+}
+
+/** The nearest picture drawn earlier in the chat: its path, '' when there is none (see previousPicturePaths). */
+export async function previousPicturePath(chat, messageId, options = {}) {
+    if (!Array.isArray(chat) || !Number.isInteger(messageId)) return '';
+    return (await previousPicturePaths(chat.slice(0, Math.max(0, messageId)), options))[0] || '';
 }

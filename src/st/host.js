@@ -3,8 +3,9 @@
 import { ensureSettings, SETTINGS_KEY, EXT_NAME } from '../core/settings.js';
 import { hasSlayData, importFromSlay, moveFlatRefsOnce, slayWardrobeNoteOn, SLAY_IMAGE_KEY, SLAY_WARDROBE_KEY } from '../core/migrate.js';
 import { REFS_BACKUP_KEY, refsBackup, restoreRefs, portraitsKey } from '../core/portraits.js';
-import { imageFolderFor } from '../core/names.js';
+import { imageFolderFor, widenStoredNames } from '../core/names.js';
 import { peopleFor } from '../core/refs.js';
+import { scrubSecrets } from '../core/failures.js';
 
 export const ctx = () => globalThis.SillyTavern.getContext();
 
@@ -31,6 +32,8 @@ export function getSettings() {
     }
     // SLAY's old flat portraits go into the first character opened, once.
     if (!s.flatRefsMigrated && moveFlatRefsOnce(s, charName())) dirty = true;
+    // Names typed while any word of a field found the person keep finding them: their single words are added, once.
+    if (widenStoredNames(s)) dirty = true;
     if (dirty) save();
     return s;
 }
@@ -124,19 +127,30 @@ function asText(text) {
     return el;
 }
 
+/** Every key this extension holds (the one in use and those of saved connections): none of them may reach a log or the screen. */
+function knownKeys() {
+    try {
+        const s = ctx().extensionSettings?.[SETTINGS_KEY];
+        return [s?.apiKey, ...(Array.isArray(s?.connectionProfiles) ? s.connectionProfiles.map(p => p?.apiKey) : [])].filter(Boolean);
+    } catch { return []; }
+}
+
 export function toast(kind, text, ms = 3000) {
+    text = scrubSecrets(text, knownKeys());
     const t = globalThis.toastr;
-    if (t?.[kind]) t[kind](text, EXT_NAME, { timeOut: ms });
+    // Text only, whatever the tavern's own default is: names from catalogues, files and models pass through here.
+    if (t?.[kind]) t[kind](text, EXT_NAME, { timeOut: ms, escapeHtml: true });
     else console.log(`[${EXT_NAME}] ${kind}: ${text}`);
 }
 
 const LOG_MAX = 200;
 const logBuffer = [];
 export function log(level, ...args) {
-    const line = `[${new Date().toISOString()}] [${level}] ${args.map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}`;
-    logBuffer.push(line);
+    // One text, with every key cut out, for the kept log and for the console alike.
+    const text = scrubSecrets(args.map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '), knownKeys());
+    logBuffer.push(`[${new Date().toISOString()}] [${level}] ${text}`);
     if (logBuffer.length > LOG_MAX) logBuffer.shift();
-    (level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.log)(`[${EXT_NAME}]`, ...args);
+    (level === 'ERROR' ? console.error : level === 'WARN' ? console.warn : console.log)(`[${EXT_NAME}]`, text);
 }
 export const getLog = () => logBuffer.join('\n');
 

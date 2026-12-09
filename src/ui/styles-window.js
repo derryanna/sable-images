@@ -7,7 +7,10 @@ import { getSettings, save, toast, askText, confirmBox } from '../st/host.js';
 import { pickFile, downloadText } from '../st/files.js';
 import { loadNaiGallery } from '../st/catalogues.js';
 import { stylesStartTab, splitByFamily, galleryFor, inLibrary, tryBarText, otherFamilyNote, otherFamily, FAMILY_NAMES } from '../core/style-pick.js';
-import { tr } from '../core/i18n.js';
+import { tr, trData } from '../core/i18n.js';
+
+// The kinds the styles gallery uses today, named here so the English table knows them (the gallery sends them in Russian).
+export const GALLERY_KIND_LINES = () => [tr('Аниме'), tr('Манхва'), tr('Семи-риал'), tr('Арт'), tr('Пастель'), tr('Мульт'), tr('Глянец'), tr('Тёмный'), tr('Линия'), tr('Ретро')];
 
 const KIND = {
     styles: { title: tr('Стили'), one: tr('стиль') },
@@ -149,7 +152,7 @@ export function openEntryPicker(kind, onchange = () => {}) {
         const chips = h('div', { class: 'sbi-chips scroll' });
         const grid = h('div', { class: 'sbi-ggrid' });
         const drawChips = () => chips.replaceChildren(chip(tr('Все'), gkind === '', () => { gkind = ''; drawChips(); drawGrid(); }),
-            ...kinds.map(k => chip(k, gkind === k, () => { gkind = gkind === k ? '' : k; drawChips(); drawGrid(); })));
+            ...kinds.map(k => chip(trData(k), gkind === k, () => { gkind = gkind === k ? '' : k; drawChips(); drawGrid(); })));
         const drawGrid = () => {
             const tryGid = nl.naiTryStyle(s)?.gid || '';
             const list = nl.filterNaiGallery(mineOnly, gquery, gkind);

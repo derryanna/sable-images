@@ -9,7 +9,7 @@ import { connectionProblem, bindLegacyKey } from '../core/routes.js';
 import { failureCode, failureAdvice } from '../core/failures.js';
 import { wordsProblem, standaloneTag, standaloneSettings, drawCostLines, pushTry, nameFromWords, cleanWords, MAX_TRIES } from '../core/from-words.js';
 import { generateStandalone } from '../engine/generate.js';
-import { appearanceFromCard, describeProblem } from '../engine/wardrobe-run.js';
+import { appearanceFromCard, describeProblem, describeProfileName } from '../engine/wardrobe-run.js';
 import * as nl from '../../nai-library.js';
 import { tr } from '../core/i18n.js';
 
@@ -136,7 +136,9 @@ export function openDrawWindow({ kind, category = 'full', owner = '', card = nul
                     // The card's own words, turned into short tags by the chat model, land in the field above to be read and changed.
                     ...(face && card ? [
                         h('button', { type: 'button', class: 'menu_button sbi-btn full', disabled: cardBusy || !!noProfile, onclick: fromCard }, cardBusy ? tr('Читаю карточку…') : tr('Взять из карточки')),
-                        noProfile ? h('p', { class: 'sbi-hint' }, tr(`«Взять из карточки» пишет слова за вас моделью чата. {0}`, noProfile)) : null,
+                        // Said before the tap: the card's text leaves the tavern for another service, and which one.
+                        noProfile ? h('p', { class: 'sbi-hint' }, tr(`«Взять из карточки» пишет слова за вас моделью чата. {0}`, noProfile))
+                            : h('p', { class: 'sbi-hint sbi-cardline' }, tr(`По нажатию описание из карточки уйдёт в профиль «{0}» (он выбран для описаний одежды), и модель вернёт короткие слова о внешности.`, describeProfileName(s))),
                     ].filter(Boolean) : []),
                     ...(face ? [] : [
                         h('p', { class: 'sbi-hint' }, tr('Что это?')),

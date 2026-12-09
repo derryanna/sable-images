@@ -271,6 +271,7 @@
 .sbi-winbar span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .sbi-winbar .sbi-btn { flex: none; }
 .sbi .sbi-step { padding-top: 6px; }
+.sbi .sbi-step[hidden], .sbi .sbi-starter[hidden] { display: none; }
 
 /* «Нарисовать»: a thing or a face from words */
 .sbi .sbi-words { resize: vertical; min-height: 4.5em; }

@@ -541,6 +541,15 @@ export function setOwner(w, id, owner) {
     return item;
 }
 
+/** Does an extra person own a thing or have an outfit (worn or put aside) in this character's chats. */
+export function personHasThings(w, charName, id) {
+    if (!w || !id) return false;
+    if ((w.items || []).some(item => ownerOf(item) === npcOwner(id))) return true;
+    const co = w.activeOutfits?.[charName];
+    const filled = (rec) => Object.values(rec?.slots || {}).some(Boolean);
+    return filled(co?.people?.[id]) || filled(co?.aside?.[npcWho(id)]);
+}
+
 /**
  * An extra person's row is gone: their own things become shared (they would show on no tab otherwise) and
  * their outfit is dropped. Returns how many things became shared.

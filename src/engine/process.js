@@ -6,7 +6,7 @@ import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagIn
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
 import { rememberStyle, styleLabelFor, rememberPortraits, portraitsFor } from '../core/captions.js';
 import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
-import { generateForTag } from './generate.js';
+import { generateForTag, sceneNow } from './generate.js';
 import { h } from '../ui/dom.js';
 import { tr } from '../core/i18n.js';
 
@@ -179,14 +179,19 @@ async function drawTag(job, tag, slot, index) {
     const markup = clearFailed(tag.isNewFormat ? tag.fullMatch : legacyToImgTag(tag));
     const oldPath = currentSrc(markup);
     try {
-        const { dataUrl, styleLabel, portraits } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t), messageId: job.messageId });
+        const { dataUrl, styleLabel, portraits } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t), messageId: job.messageId, scene: job.scene });
         slot.setLabel(tr('Сохраняю…'));
-        const path = await saveGenerated(dataUrl, imageFolder()).catch((e) => { throw failure(e.message, 'save'); });
-        try {
+        // The folder of the chat the draw started in, not of whatever is open now.
+        const path = await saveGenerated(dataUrl, job.folder).catch((e) => { throw failure(e.message, 'save'); });
+        // The style name and the portraits record belong to the chat the draw started in. That chat is the open
+        // one only while it still holds this very message; after a chat switch or a deleted message nothing is written.
+        const stillThere = (ctx().chat || []).includes(message);
+        if (stillThere) try {
             const c = ctx();
             const styled = rememberStyle(c.chatMetadata, path, styleLabel), listed = rememberPortraits(c.chatMetadata, path, portraits);
             if (styled || listed) (c.saveMetadataDebounced || c.saveMetadata)?.();
         } catch (e) { log('WARN', `style name not remembered: ${e.message}`); }
+        else log('WARN', `picture ${index + 1}: its chat or message is no longer open; the file is saved, nothing is written into the open chat`);
         slot.stop();
         // The first picture ever drawn: the newcomer's next-step line in the panel has done its job.
         const live = getSettings();
@@ -258,6 +263,9 @@ export async function processMessage(messageId, { force = false, only = null, al
     const message = c.chat?.[messageId];
     if (!message || message.is_user) return;
     const swipeId = message.swipe_id;
+    // Taken before the first wait, from the chat the draw starts in: its picture folder, the names its portraits
+    // and outfits are found by, and the messages before this one (where «the previous picture» is looked for).
+    const folder = imageFolder(), scene = sceneNow(messageId);
 
     // Taken before the first wait, so a second caller for the same picture finds it; released on every way out.
     processing.add(lock);
@@ -277,7 +285,7 @@ export async function processMessage(messageId, { force = false, only = null, al
         started = true;
         syncRedrawButton(messageId);
         log('INFO', `message ${messageId}: ${jobs.length} picture(s)`);
-        const job = { message, messageId, swipeId, total: jobs.length };
+        const job = { message, messageId, swipeId, total: jobs.length, folder, scene };
         // Every sign is put up before the first draw starts: a later lookup must not take an earlier picture's place.
         const slots = jobs.map(j => putSlot(mesEl, textEl, j.tag, j.el));
         await Promise.all(jobs.map((j, index) => drawTag(job, j.tag, slots[index], index)));

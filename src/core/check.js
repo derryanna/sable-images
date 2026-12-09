@@ -9,12 +9,16 @@ const NAI_TIERS = Object.freeze(['Paper', 'Tablet', 'Scroll', 'Opus']);
  * The tavern's own NovelAI status call (POST /api/novelai/status) → what it says about the token.
  * `status` = its HTTP status (0 = no answer at all), `data` = its JSON. The tavern answers 400 when it holds no
  * token, and `{ error: true }` both for a token NovelAI turned down and for NovelAI not answering.
- *   { code: 'ok' | 'rejected' | 'missing' | 'unreachable', text }
+ * Only a 400 means «no token»: any other failure is the tavern not answering. And only an answer that names the
+ * account's plan proves the token: an empty one proves nothing.
+ *   { code: 'ok' | 'rejected' | 'missing' | 'unreachable' | 'unknown', text }
  */
 export function naiTokenVerdict(status, data) {
     if (!status) return { code: 'unreachable', text: tr('Таверна не ответила на проверку токена NovelAI. Попробуйте ещё раз.') };
-    if (status < 200 || status >= 300) return { code: 'missing', text: tr('В таверне нет токена NovelAI. Вставьте его в API Connections → NovelAI и нажмите Connect.') };
+    if (status === 400) return { code: 'missing', text: tr('В таверне нет токена NovelAI. Вставьте его в API Connections → NovelAI и нажмите Connect.') };
+    if (status < 200 || status >= 300) return { code: 'unreachable', text: tr(`Таверна не ответила на проверку токена NovelAI (ошибка {0}). Попробуйте ещё раз.`, status) };
     if (!data || typeof data !== 'object' || data.error) return { code: 'rejected', text: tr('NovelAI не принял токен или не ответил. Обновите токен в API Connections → NovelAI и нажмите Connect.') };
+    if (data.tier === undefined || data.tier === null) return { code: 'unknown', text: tr('Таверна ответила без данных об аккаунте NovelAI: принят ли токен, неизвестно. Попробуйте ещё раз.') };
     const tier = NAI_TIERS[data.tier] ?? (data.tier ?? '?');
     const left = data.trainingStepsLeft || {};
     const anlas = (Number(left.fixedTrainingStepsLeft) || 0) + (Number(left.purchasedTrainingSteps) || 0);
@@ -36,9 +40,22 @@ export function pluginLine(present) {
         : tr('Плагина nai-vibe нет: картинки пойдут через таверну, без вайбов, раздельных персонажей и референсов.');
 }
 
-/** Which connection a check result belongs to: a result for another route, address or model says nothing about this one. */
+/**
+ * A model list came back. A list is often open to everyone, so it proves that the address answers, not that the
+ * key is good for drawing: the words say exactly that. { code: 'reachable', text }
+ */
+export function modelListVerdict(count) {
+    return { code: 'reachable', text: tr(`Адрес отвечает, список моделей получен ({0}). Годится ли ключ, список не показывает: это покажет первая картинка.`, count) };
+}
+
+/**
+ * Which connection a check result belongs to: a result for another route, address, key or model says nothing
+ * about this one. The key itself is part of it (the value never leaves the page's memory), so a changed key
+ * clears the old verdict.
+ */
 export function checkKey(settings = {}) {
-    return `${keyBinding(settings)}|${settings.apiType === 'novelai' ? '' : String(settings.model || '')}`;
+    const sendsKey = !(settings.apiType === 'novelai' && naiVia(settings) === 'account');
+    return `${keyBinding(settings)}|${String(settings.endpoint || '').trim()}|${sendsKey ? String(settings.apiKey || '').trim() : ''}|${settings.apiType === 'novelai' ? '' : String(settings.model || '')}`;
 }
 
 /** A starter text for the chat preset: the picture instruction this extension draws from. Goes to a model, so it is English. */
@@ -62,7 +79,7 @@ export function nextStep(settings = {}, { check = null, drew = false } = {}) {
     if (drew) return null;
     const problem = connectionProblem(settings);
     if (problem) return { tone: 'warn', text: problem, starter: false };
-    if (check && check.code !== 'ok') return { tone: 'warn', text: check.text, starter: false };
+    if (check && check.code !== 'ok' && check.code !== 'reachable') return { tone: 'warn', text: check.text, starter: false };
     if (!check) {
         const account = settings.apiType === 'novelai' && naiVia(settings) === 'account';
         return {
@@ -72,9 +89,11 @@ export function nextStep(settings = {}, { check = null, drew = false } = {}) {
                 : tr('Дальше: нажмите «Проверить», чтобы убедиться, что подключение отвечает.'),
         };
     }
+    // Only what the check really showed is said: an accepted token, or just an address that answers.
+    const lead = check.code === 'ok' ? tr('Подключение готово.') : tr('Адрес отвечает; ключ проверит первая картинка.');
     return {
         tone: 'ready', starter: true,
-        text: tr('Подключение готово. Картинка рисуется, когда пресет чата пишет в ответе инструкцию картинки. Ваш пресет её не пишет: скопируйте пример и вставьте в него. Инструкции лежат в блоках ExtBlocks: включите галочку ExtBlocks наверху.'),
+        text: `${lead} ${tr('Картинка рисуется, когда пресет чата пишет в ответе инструкцию картинки. Ваш пресет её не пишет: скопируйте пример и вставьте в него. Инструкции лежат в блоках ExtBlocks: включите галочку ExtBlocks наверху.')}`,
     };
 }
 

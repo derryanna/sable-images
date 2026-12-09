@@ -108,7 +108,7 @@ const context = {
     },
     // ?pics=2: a second picture in the first message and a second message with a picture that failed earlier.
     chat: q.get('pics') === '2' ? [{ is_user: false, mes: `Hello. ${INSTRUCTION} And ${INSTRUCTION2}` }, { is_user: false, mes: `Later. ${FAILED}` }]
-        : q.get('prev') === '1' ? [{ is_user: false, mes: `Before. <img data-iig-instruction='{"style":"soft","prompt":"the garden gate"}' src="/mock/saved-900.png">` }, { is_user: false, mes: `Hello. ${INSTRUCTION}` }]
+        : q.get('prev') === '1' ? [{ is_user: false, mes: `Before. <img data-iig-instruction='{"style":"soft","prompt":"the garden gate"}' src="/user/images/Mira/saved-900.png">` }, { is_user: false, mes: `Hello. ${INSTRUCTION}` }]
         : [{ is_user: false, mes: e2e ? `Hello. ${INSTRUCTION}` : 'Hello.' }],
     chatMetadata: {},
     saveChat: async () => {},

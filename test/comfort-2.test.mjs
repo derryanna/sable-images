@@ -68,13 +68,17 @@ test('redraw all: one stored instruction is counted once, twins are counted each
     assert.equal((await collectPictureTags(single, twins)).length, 1, 'two elements pointing at one stored tag: one draw');
 });
 
-test('redraw all: a stored instruction without a picture on screen is added, unless a picture was found outside the stored text', async () => {
+test('redraw all: a stored instruction without a picture on screen is added; only the twin of a picture found outside the stored text is left out', async () => {
     const message = { mes: `${tag('one', '/user/images/x/1.png')} [IMG:GEN:{"prompt":"old marker"}]` };
     const seen = [{ src: '/user/images/x/1.png', instruction: '{"style":"s","prompt":"one"}', nth: 0 }];
     assert.deepEqual((await collectPictureTags(message, seen)).map(j => j.tag.prompt), ['one', 'old marker']);
-    // The picture on screen is not in the stored text (drawn from its own attributes): the stored ones may be the same picture.
+    // The picture on screen is not in the stored text (drawn from its own attributes).
     const stray = [{ src: '', instruction: '{"prompt":"only on the page"}', nth: 0 }];
-    assert.deepEqual((await collectPictureTags(message, stray)).map(j => j.tag.prompt), ['only on the page']);
+    assert.deepEqual((await collectPictureTags(message, stray)).map(j => j.tag.prompt), ['only on the page', 'one', 'old marker'], 'the stored ones say something else: they are drawn too');
+    // A picture found outside the stored text that says the same as a stored instruction is that very picture: once.
+    const same = [{ src: '', instruction: '{"style":"s","prompt":"twin"}', nth: 0 }];
+    const twinned = { mes: `[IMG:GEN:{"style":"s","prompt":"twin"}] [IMG:GEN:{"prompt":"old marker"}]` };
+    assert.deepEqual((await collectPictureTags(twinned, same)).map(j => j.tag.prompt), ['twin', 'old marker']);
     assert.deepEqual((await collectPictureTags(message, [])).map(j => j.tag.prompt), ['one', 'old marker'], 'nothing on screen: the stored text is the batch');
 });
 

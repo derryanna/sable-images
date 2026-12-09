@@ -89,6 +89,8 @@ export function originOf(raw) {
     if (!s) return '';
     // The https form is tried only for an address written without a scheme.
     for (const candidate of (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? [s] : [`https://${s.replace(/^\/+/, '')}`])) {
+        // The server name must stand right after «://»: the URL reader would take the first word of a path for one.
+        if (!/^[a-z][a-z0-9+.-]*:\/\/[^/?#\\\s]/i.test(candidate)) continue;
         try {
             const u = new URL(candidate);
             if (u.protocol === 'https:' || u.protocol === 'http:') return u.origin.toLowerCase();
@@ -180,12 +182,24 @@ export function naisteraAutoSize(settings = {}, blockRatio = null, fallbackRatio
     return null;
 }
 
+/**
+ * What is wrong with the address of a connection that has one; '' when it is fine or not needed.
+ * «https://» alone names no server: nothing is sent, and no key with it, until the address has one.
+ */
+export function addressProblem(settings = {}) {
+    if (!visibleRows(settings).address) return '';
+    if (!String(settings.endpoint || '').trim()) return tr('Заполните адрес в «Подключении».');
+    if (!originOf(settings.endpoint)) return tr('В адресе нет имени сервера. Впишите его целиком, например https://api.example.com.');
+    return '';
+}
+
 /** What the current connection needs before a picture can be drawn; '' when it is complete. */
 export function connectionProblem(settings = {}) {
     const api = settings.apiType;
     const rows = visibleRows(settings);
     if (api !== 'novelai' && api !== 'openai' && api !== 'gemini') return tr('Этот способ рисования сюда пока не перенесён: выберите другой в «Подключении».');
-    if (rows.address && !String(settings.endpoint || '').trim()) return tr('Заполните адрес в «Подключении».');
+    const address = addressProblem(settings);
+    if (address) return address;
     if (rows.key && !String(settings.apiKey || '').trim()) return tr('Заполните ключ в «Подключении».');
     if (rows.key && !keyUsable(settings)) return KEY_MISMATCH_TEXT;
     if (rows.connModel && !String(settings.model || '').trim()) return tr('Выберите модель в «Подключении».');

@@ -1,6 +1,6 @@
 // Portrait slots per character, and the plan of which pictures go into one request. Pure.
 
-import { nameIsInPrompt, matchNpcReferences, hasPicture, firstName } from './names.js';
+import { nameIsInPrompt, matchNpcReferences, hasPicture, firstName, namesToFind } from './names.js';
 import { maxGenerationRefs } from './routes.js';
 import { sendFlags } from './migrate.js';
 import { uid, npcWho, outfitTagLine } from './wardrobe.js';
@@ -24,9 +24,13 @@ export function characterRefs(settings, charName) {
     return refs;
 }
 
-/** Extra characters worth a row: those with a name or a picture (SLAY's empty padding slots are skipped). */
-export function listedNpcs(refs) {
-    return (refs?.npcReferences || []).map((npc, index) => ({ npc, index })).filter(({ npc }) => npc && (String(npc.name || '').trim() || hasPicture(npc) || npc.fresh));
+/**
+ * Extra characters worth a row: those with a name or a picture (SLAY's empty padding slots are skipped).
+ * `keep(npc)` = one more reason to show a row: a person whose name was erased but who still owns or wears
+ * something keeps the row, so the name can be typed again and the clothes stay theirs.
+ */
+export function listedNpcs(refs, keep = null) {
+    return (refs?.npcReferences || []).map((npc, index) => ({ npc, index })).filter(({ npc }) => npc && (String(npc.name || '').trim() || hasPicture(npc) || npc.fresh || keep?.(npc) === true));
 }
 
 export function addNpc(refs) {
@@ -111,14 +115,15 @@ export const legacySend = (settings, slot) => (slot === 'char' ? settings?.sendC
  */
 export function portraitRows({ settings, refs, lower, charName, userName }) {
     const out = [];
-    const add = (slot, ref, names) => {
+    // `fallback` = the card's or the persona's own name, used while the row's field is empty: any word of it counts.
+    const add = (slot, ref, fallback = '') => {
         if (!hasPicture(ref)) return;
-        const state = !portraitOn(ref, legacySend(settings, slot)) ? 'off' : nameIsInPrompt(names, lower) ? 'want' : 'nomatch';
-        out.push({ slot, name: firstName(names), ref, state });
+        const state = !portraitOn(ref, legacySend(settings, slot)) ? 'off' : nameIsInPrompt(namesToFind(ref.name, fallback), lower) ? 'want' : 'nomatch';
+        out.push({ slot, name: firstName(String(ref.name || '').trim() || fallback), ref, state });
     };
-    add('char', refs?.charRef, String(refs?.charRef?.name || charName || '').trim());
-    add('user', refs?.userRef, String(refs?.userRef?.name || userName || '').trim());
-    for (const npc of refs?.npcReferences || []) if (npc) add('npc', npc, String(npc.name || '').trim());
+    add('char', refs?.charRef, charName);
+    add('user', refs?.userRef, userName);
+    for (const npc of refs?.npcReferences || []) if (npc) add('npc', npc);
     return out;
 }
 
@@ -159,8 +164,9 @@ export function planReferences({ settings, refs, prompt, charName, userName }) {
     const lower = String(prompt || '').toLowerCase();
     const charDisplay = String(refs?.charRef?.name || charName || '').trim();
     const userDisplay = String(refs?.userRef?.name || userName || '').trim();
-    const charInPrompt = nameIsInPrompt(charDisplay, lower);
-    const userInPrompt = nameIsInPrompt(userDisplay, lower);
+    // A typed name is looked for whole; a row without one is found by any word of the card's or the persona's name.
+    const charInPrompt = nameIsInPrompt(namesToFind(refs?.charRef?.name, charName), lower);
+    const userInPrompt = nameIsInPrompt(namesToFind(refs?.userRef?.name, userName), lower);
     const w = settings.wardrobe || {};
     const wardrobeOn = w.wardrobeEnabled !== false;
     // `all` keeps every wanted picture in priority order; an empty or broken one is skipped when loading,
@@ -222,11 +228,11 @@ export function naiPortraitSources({ settings, refs, hay, charName, userName }) 
     const w = settings.wardrobe || {};
     const wardrobeOn = w.wardrobeEnabled !== false;
     const owners = [
-        { ref: refs?.charRef, name: String(refs?.charRef?.name || charName || '').trim(), who: 'bot', face: portraitOn(refs?.charRef, settings.sendCharAvatar), outfit: sendFlags(w.sendBot).photo },
-        { ref: refs?.userRef, name: String(refs?.userRef?.name || userName || '').trim(), who: 'user', face: portraitOn(refs?.userRef, settings.sendUserAvatar), outfit: sendFlags(w.sendUser).photo },
+        { ref: refs?.charRef, name: String(refs?.charRef?.name || charName || '').trim(), find: namesToFind(refs?.charRef?.name, charName), who: 'bot', face: portraitOn(refs?.charRef, settings.sendCharAvatar), outfit: sendFlags(w.sendBot).photo },
+        { ref: refs?.userRef, name: String(refs?.userRef?.name || userName || '').trim(), find: namesToFind(refs?.userRef?.name, userName), who: 'user', face: portraitOn(refs?.userRef, settings.sendUserAvatar), outfit: sendFlags(w.sendUser).photo },
     ];
     for (const o of owners) {
-        if (!nameIsInPrompt(o.name, hay)) continue;
+        if (!nameIsInPrompt(o.find, hay)) continue;
         if (o.face && hasPicture(o.ref)) out.push({ kind: 'face', name: o.name, ref: o.ref });
         if (wardrobeOn && o.outfit) out.push({ kind: 'outfit', name: o.name, who: o.who });
     }

@@ -1,13 +1,13 @@
 // One picture from one instruction: choose the route, gather references, retry when asked.
 
 import { ctx, getSettings, save, charName, userName, log } from '../st/host.js';
-import { robustFetch, refBase64, urlToDataUrl, base64ToBlob, resizeToBase64, loadAsBase64 } from '../st/files.js';
+import { robustFetch, refBase64, urlToDataUrl, base64ToBlob, resizeToBase64 } from '../st/files.js';
 import { connectionProblem, bindLegacyKey } from '../core/routes.js';
 import { characterRefs, planReferences, takeUsable, portraitRows, portraitReport, wantsPrevious } from '../core/refs.js';
-import { previousPicturePath } from '../core/message.js';
+import { previousPicturePaths } from '../core/message.js';
 import { jobSettings } from '../core/profiles.js';
 import { decodeNumericEntities } from '../core/names.js';
-import { failure } from '../core/failures.js';
+import { failure, serviceError } from '../core/failures.js';
 import { buildDescription, outfitPromptPrefix, npcWho, fullItem, partItems, collageGrid } from '../core/wardrobe.js';
 import {
     buildOpenAIChatRequest, buildOpenAIImagesRequest, buildGeminiRequest, buildAuthHeaders,
@@ -62,9 +62,16 @@ async function loadPlanned(list, max, settings, cn, seen = null) {
     return loaded.map(({ d, value }) => ({ base64: value, mime: base64ImageMime(value), label: d.label, name: d.name }));
 }
 
-async function readFailure(response) {
+/** A failed answer as an error: the status and a short safe text. The raw body is neither logged nor shown. */
+async function readFailure(response, settings) {
     const text = await response.text().catch(() => '');
-    return new Error(`API Error (${response.status}): ${text || response.statusText}`);
+    return serviceError('API Error', response.status, text, [settings.apiKey], response.statusText || '');
+}
+
+/** A request with a key goes to a whole address only: one without a server name would land on the tavern itself. */
+function wholeAddress(url) {
+    if (!/^https?:\/\/[^/]/i.test(String(url))) throw failure(tr('В адресе нет имени сервера. Впишите его целиком, например https://api.example.com.'), 'setup');
+    return url;
 }
 
 async function generateOpenAI(settings, { prompt, style, refs, tag }) {
@@ -78,17 +85,17 @@ async function generateOpenAI(settings, { prompt, style, refs, tag }) {
                 const mime = req.form.mimes?.[i] || 'image/jpeg';
                 form.append('image[]', base64ToBlob(b64, mime), `ref_${i + 1}.${mime === 'image/jpeg' ? 'jpg' : mime.slice(6)}`);
             });
-            response = await robustFetch(req.url, { method: 'POST', headers: buildAuthHeaders(settings.apiKey), body: form });
+            response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey), body: form });
         } else {
-            response = await robustFetch(req.url, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.json) });
+            response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.json) });
         }
         log('INFO', `OpenAI images: model=${settings.model}, refs=${req.refsSent}`);
     } else {
         const req = buildOpenAIChatRequest({ settings, prompt, style, refs, blockRatio: tag.aspectRatio, imageSize: tag.imageSize });
         log('INFO', `OpenAI chat: model=${settings.model}, refs=${req.refsSent}`);
-        response = await robustFetch(req.url, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
+        response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
     }
-    if (!response.ok) throw await readFailure(response);
+    if (!response.ok) throw await readFailure(response, settings);
     const found = extractImageFromChatResponse(await response.json());
     if (!found) throw failure(tr('В ответе нет картинки'), 'noimage');
     return /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
@@ -97,8 +104,8 @@ async function generateOpenAI(settings, { prompt, style, refs, tag }) {
 async function generateGemini(settings, { prompt, style, refs, tag }) {
     const req = buildGeminiRequest({ settings, prompt, style, refs, blockRatio: tag.aspectRatio, imageSize: tag.imageSize });
     log('INFO', `Gemini: model=${settings.model}, refs=${req.refsSent}`);
-    const response = await robustFetch(req.url, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
-    if (!response.ok) throw await readFailure(response);
+    const response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
+    if (!response.ok) throw await readFailure(response, settings);
     const found = extractGeminiImage(await response.json());
     if (!found) throw failure(tr('В ответе Gemini нет картинки'), 'noimage');
     return found;
@@ -125,15 +132,32 @@ async function withRetries(settings, onStatus, run) {
     throw lastError;
 }
 
-/** The nearest earlier picture of the chat as one more reference, shrunk like an outfit picture; null when there is none. */
-async function previousPictureRef(messageId) {
-    const path = await previousPicturePath(ctx().chat, messageId);
-    let base64 = path ? await loadAsBase64(path) : null;
-    if (!base64) return null;
-    if (base64.length > 400000) {
-        try { base64 = await resizeToBase64(`data:${base64ImageMime(base64)};base64,${base64}`, 1024, 'image/jpeg', 0.85); } catch { /* send as is */ }
+/**
+ * The nearest earlier picture of the chat as one more reference, shrunk like an outfit picture; null when there is
+ * none. `earlier` = the messages before the picture's own, as the chat held them when the draw started: a chat
+ * opened meanwhile is never read. A candidate counts only when it is a saved picture of this tavern that really
+ * decodes as one (a video or a broken file is passed over for the next earlier picture).
+ */
+async function previousPictureRef(earlier) {
+    for (const path of (await previousPicturePaths(earlier)).slice(0, PREVIOUS_TRIES)) {
+        let base64 = await refBase64({ imagePath: path });
+        if (!base64) continue;
+        if (base64.length > 400000) {
+            try { base64 = await resizeToBase64(`data:${base64ImageMime(base64)};base64,${base64}`, 1024, 'image/jpeg', 0.85); } catch { /* send as is */ }
+        }
+        return { base64, mime: base64ImageMime(base64), label: 'previous', name: '' };
     }
-    return { base64, mime: base64ImageMime(base64), label: 'previous', name: '' };
+    return null;
+}
+const PREVIOUS_TRIES = 4;
+
+/**
+ * What a draw knows about the chat it started in, taken before its first wait: the character's and the person's
+ * names and the messages before the picture's own. A chat opened while the draw runs must not lend it anything.
+ */
+export function sceneNow(messageId = null) {
+    const chat = ctx().chat;
+    return { charName: charName(), userName: userName(), earlier: Array.isArray(chat) && Number.isInteger(messageId) ? chat.slice(0, messageId) : [] };
 }
 
 /**
@@ -144,20 +168,22 @@ async function previousPictureRef(messageId) {
 export async function generateStandalone(tag, settings, { onStatus = null } = {}) {
     const problem = connectionProblem(settings);
     if (problem) throw failure(problem, 'setup');
-    return await withRetries(settings, onStatus, async () => {
-        if (settings.apiType === 'novelai') return (await generateNovelAI({ ...tag, standalone: true }, settings)).dataUrl;
-        const job = { prompt: tag.prompt, style: settings.slayStyle || '', refs: [], tag };
-        return settings.apiType === 'gemini' ? await generateGemini(settings, job) : await generateOpenAI(settings, job);
-    });
+    // One tap is one request, whatever the panel's retry setting says: the person pays per request, and
+    // «Нарисовать ещё» is the retry.
+    onStatus?.(tr('Рисую…'));
+    if (settings.apiType === 'novelai') return (await generateNovelAI({ ...tag, standalone: true }, settings)).dataUrl;
+    const job = { prompt: tag.prompt, style: settings.slayStyle || '', refs: [], tag };
+    return settings.apiType === 'gemini' ? await generateGemini(settings, job) : await generateOpenAI(settings, job);
 }
 
 /**
  * Draw the picture for one parsed instruction. Returns { dataUrl, styleLabel, portraits }:
  * `portraits` = what became of each portrait row in this request ([{ name, code }], see portraitReport).
  * onStatus(text) reports progress for the placeholder. `messageId` = the message the picture belongs to
- * (where «the previous picture of the chat» is counted from).
+ * (where «the previous picture of the chat» is counted from). `scene` = what the caller took from the chat when
+ * the draw started (see sceneNow); without it, it is taken here, before the first wait.
  */
-export async function generateForTag(tag, { onStatus = null, messageId = null } = {}) {
+export async function generateForTag(tag, { onStatus = null, messageId = null, scene = sceneNow(messageId) } = {}) {
     const live = getSettings();
     if (bindLegacyKey(live)) save();
     // Everything this job reads comes from a copy taken now: a profile switch while portraits load must not
@@ -166,11 +192,11 @@ export async function generateForTag(tag, { onStatus = null, messageId = null } 
     const problem = connectionProblem(settings);
     if (problem) throw failure(problem, 'setup');
 
-    const cn = charName();
+    const cn = scene.charName, un = scene.userName;
     let prompt = decodeNumericEntities(tag.prompt);
     const style = settings.slayStyle || tag.style || '';
     const refsSlots = characterRefs(settings, cn);
-    const planned = planReferences({ settings, refs: refsSlots, prompt, charName: cn, userName: userName() });
+    const planned = planReferences({ settings, refs: refsSlots, prompt, charName: cn, userName: un });
 
     // Outfit descriptions go in front of the prompt for the figures named in it. On NovelAI the clothes of an
     // extra person are written into that person's own character prompt instead (generateNovelAI does it: a block
@@ -189,16 +215,16 @@ export async function generateForTag(tag, { onStatus = null, messageId = null } 
     const refs = settings.apiType === 'novelai' ? [] : await loadPlanned(planned.all, planned.max, settings, cn, seen);
     // The images API takes pictures for gpt-image only: on dall-e the loaded ones are left out of the request.
     const takesRefs = !(settings.apiType === 'openai' && isDirectImagesApiModel(settings.model) && !imagesApiTakesRefs(settings.model));
-    const rows = portraitRows({ settings, refs: refsSlots, lower: String(prompt).toLowerCase(), charName: cn, userName: userName() });
+    const rows = portraitRows({ settings, refs: refsSlots, lower: String(prompt).toLowerCase(), charName: cn, userName: un });
     // Continuity: the nearest earlier picture of the chat takes a slot the named portraits and outfits left free.
-    if (wantsPrevious(settings, { takesRefs, loaded: refs.length, max: planned.max }) && Number.isInteger(messageId)) {
-        const previous = await previousPictureRef(messageId).catch(() => null);
+    if (wantsPrevious(settings, { takesRefs, loaded: refs.length, max: planned.max }) && scene.earlier.length) {
+        const previous = await previousPictureRef(scene.earlier).catch(() => null);
         if (previous) refs.push(previous);
     }
     log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}, extra people dressed=${planned.textPeople.length}; refs loaded=${refs.length}/${planned.max}`);
 
     return await withRetries(settings, onStatus, async () => {
-        if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings);
+        if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings, scene);
         const dataUrl = settings.apiType === 'gemini'
             ? await generateGemini(settings, { prompt, style, refs, tag })
             : await generateOpenAI(settings, { prompt, style, refs, tag });

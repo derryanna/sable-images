@@ -2,11 +2,10 @@
 // The window that lists the items is ./wardrobe-window.js.
 
 import { h, chip, openWindow } from './dom.js';
-import { ctx, getSettings, toast, confirmBox, charName, userName, extraPeople } from '../st/host.js';
-import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, deleteImage, refBase64 } from '../st/files.js';
+import { getSettings, toast, confirmBox, charName, userName, extraPeople } from '../st/host.js';
+import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, refBase64 } from '../st/files.js';
 import * as W from '../core/wardrobe.js';
 import { allTags } from '../core/wardrobe-tags.js';
-import { slayImagePaths } from '../core/migrate.js';
 import { describeOutfit, describeProblem } from '../engine/wardrobe-run.js';
 import { cropStage, askCrop } from './crop.js';
 import { isWhole } from '../core/crop.js';
@@ -120,16 +119,14 @@ export const safeFileStem = (name) => (name || 'item').replace(/[^a-zA-Z0-9_-]/g
 
 /**
  * Give an item a new picture file made from (a piece of) a picture. The item changes only after the upload worked,
- * so a failure leaves the old picture and whatever wears it as they were. Returns the old file's path when it may
- * be deleted (this extension wrote it for this item and nothing else points at it), else ''.
+ * so a failure leaves the old picture and whatever wears it as they were. The old file is never deleted: a saved
+ * look, a portrait, a recent picture or an older chat may still show it, and none of them can be asked from here.
  */
 async function putPicture(item, dataUrl, box) {
     const w = getSettings().wardrobe;
     const base64 = await resizeToBase64(dataUrl, w.maxDimension || 512, 'image/png', undefined, box);
     const imagePath = await uploadImage({ base64, format: 'png', folder: 'wardrobe_refs', filename: `wardrobe_${safeFileStem(item.name)}_${Date.now()}` });
-    const oldPath = W.mayDeleteItemFile(w, item, slayImagePaths(ctx().extensionSettings)) ? W.canonicalWardrobePath(item.imagePath) : '';
     W.setItemPicture(item, imagePath);
-    return oldPath;
 }
 
 /** After the picture changed: offer a new description, when a model for descriptions is chosen; otherwise the old text simply stays. */
@@ -140,7 +137,7 @@ async function offerRedescribe(item, question, done) {
     done(); toast('success', tr('Описание обновлено'), 2000);
 }
 
-/** Cut a wardrobe item's picture down to a piece of it: a new file takes the place of the old one. `done` = keep and redraw. */
+/** Cut a wardrobe item's picture down to a piece of it: the item gets a new file, the old one stays on disk. `done` = keep and redraw. */
 export async function cropItem(item, done) {
     const before = await refBase64(item);
     if (!before) { toast('warning', tr('Картинка этой вещи не открылась')); return; }
@@ -148,9 +145,8 @@ export async function cropItem(item, done) {
     const box = await askCrop(dataUrl, { title: tr('Обрезать'), hint: tr('Потяните за угол рамки. В гардеробе останется только то, что внутри.'), button: tr('Обрезать') });
     if (!box || isWhole(box)) return;
     try {
-        const oldPath = await putPicture(item, dataUrl, box);
+        await putPicture(item, dataUrl, box);
         done();
-        if (oldPath) await deleteImage(oldPath);
     } catch (e) { toast('error', tr(`Не получилось обрезать: {0}`, e.message), 6000); return; }
     await offerRedescribe(item, tr(`Описать «{0}» заново по обрезанной картинке?`, item.name || tr('вещь')), done);
 }
@@ -164,9 +160,8 @@ export async function replacePhoto(item, done) {
     const box = await askCrop(dataUrl, { title: tr('Заменить фото'), hint: tr('Что оставить? Потяните за угол рамки; не трогайте, и картинка уйдёт целиком. Название, описание и теги вещи останутся.'), button: tr('Заменить') });
     if (!box) return;
     try {
-        const oldPath = await putPicture(item, dataUrl, box);
+        await putPicture(item, dataUrl, box);
         done();
-        if (oldPath) await deleteImage(oldPath);
     } catch (e) { toast('error', tr(`Не получилось заменить фото: {0}`, e.message), 6000); return; }
     await offerRedescribe(item, tr(`Описать «{0}» заново по новой картинке?`, item.name || tr('вещь')), done);
 }

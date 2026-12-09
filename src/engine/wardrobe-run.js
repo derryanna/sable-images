@@ -25,7 +25,10 @@ export function updateOutfitInjection() {
 /** Model ids of a connection ({ endpoint, apiKey }), likely image models first. Throws with a readable reason. */
 export async function fetchModelList(connection) {
     if (!connection?.endpoint || !connection?.apiKey) throw new Error(tr('У подключения нет адреса или ключа'));
-    const r = await fetch(`${normalizeApiEndpoint(connection.endpoint)}/v1/models`, { headers: buildAuthHeaders(connection.apiKey) });
+    // No server name in the address: nothing is asked, so the key goes nowhere.
+    const base = normalizeApiEndpoint(connection.endpoint);
+    if (!base) throw new Error(tr('В адресе нет имени сервера. Впишите его целиком, например https://api.example.com.'));
+    const r = await fetch(`${base}/v1/models`, { headers: buildAuthHeaders(connection.apiKey) });
     if (!r.ok) throw new Error(tr(`Сервер ответил {0}`, r.status));
     const data = await r.json();
     return sortModelIds((data.data || data.models || []).map(m => m.id || String(m.name || '').replace(/^models\//, '')));
@@ -69,6 +72,12 @@ export async function describeOutfit(base64, category) {
         toast('warning', tr(`Не получилось описать: {0}`, e?.message || e), 5000);
         return null;
     }
+}
+
+/** The name of the tavern profile chosen for descriptions, '' when none is chosen or it is gone. */
+export function describeProfileName(settings = getSettings()) {
+    const id = settings.wardrobe.describeProfileId;
+    return id ? String(tavernProfiles().find(p => p.id === id)?.name || '') : '';
 }
 
 /**

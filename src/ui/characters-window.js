@@ -13,7 +13,7 @@ import { portraitRouteState } from '../core/routes.js';
 import { NAI_REF_COST } from '../../nai-library.js';
 import { pluginAvailable } from '../engine/novelai.js';
 import { updateOutfitInjection } from '../engine/wardrobe-run.js';
-import { forgetPerson } from '../core/wardrobe.js';
+import { forgetPerson, personHasThings } from '../core/wardrobe.js';
 import { refSrc, savePortrait, portraitDataUrl } from './portrait-files.js';
 import { openLooks, personTitle } from './looks-window.js';
 import { openRefsPicker } from './pickers.js';
@@ -110,8 +110,13 @@ function openRecent(ref, who, api) {
                     onclick: () => { win.close(); setPortrait(ref, path, api); },
                 }, h('span', { class: 'sbi-pic' }, h('img', {
                     src: path, alt: '', loading: 'lazy',
-                    // A file that is gone from the server leaves the list.
-                    onerror: (e) => { forgetRecent(s, path); save(); e.target.closest('.sbi-item')?.remove(); },
+                    // A thumbnail that did not load is hidden for now. The entry leaves the list only when the
+                    // server says the file is gone: a slow or failed request must not cost a recent picture.
+                    onerror: async (e) => {
+                        e.target.closest('.sbi-item')?.remove();
+                        if (await fileExists(path)) return;
+                        forgetRecent(getSettings(), path); save();
+                    },
                 }))))));
         },
     });
@@ -119,6 +124,9 @@ function openRecent(ref, who, api) {
 
 async function saveAsLook(ref, names) {
     const s = getSettings();
+    // The question comes first: cancelling it changes nothing, the row's picture included.
+    const label = await askText(tr('Короткая подпись для этого облика, например «в маске». Её видите только вы, в модель она не уходит.'), '');
+    if (label === null) return;
     try {
         // A look points at a file: a picture older data kept inline is saved as one first.
         if (!ref.imagePath) {
@@ -129,8 +137,6 @@ async function saveAsLook(ref, names) {
             save();
         }
     } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); return; }
-    const label = await askText(tr('Короткая подпись для этого облика, например «в маске». Её видите только вы, в модель она не уходит.'), '');
-    if (label === null) return;
     const kept = saveLook(s, { names, path: ref.imagePath, label });
     if (!kept) return;
     save();
@@ -159,7 +165,7 @@ function pickLook(ref, who, api, body) {
  * One row. `slot` = 'char' | 'user' | 'npc'; `fallback` = the name used while the field is empty (the card's or the
  * persona's), '' for an extra person.
  */
-function personRow({ who, slot, ref, fallback = '', onRemove, api, body }) {
+function personRow({ who, slot, ref, fallback = '', onRemove, api, body, hasThings = false }) {
     const s = getSettings();
     const src = refSrc(ref);
     const names = String(ref.name || '').trim() || fallback;
@@ -184,6 +190,8 @@ function personRow({ who, slot, ref, fallback = '', onRemove, api, body }) {
         h('span', {}, tr('слать'))) : null;
     // Shown while a portrait that is on has no name to be found by; it follows the typing without a rebuild of the row.
     const nameless = src && on ? h('div', { class: 'sbi-hint warn', hidden: hasUsableName(names) }, tr('Без имени портрет не уйдёт: впишите имя, как в чате.')) : null;
+    // An extra person without a name has no wardrobe tab; the row stays while they own or wear something.
+    const tabless = hasThings ? h('div', { class: 'sbi-hint warn sbi-tabless', hidden: Boolean(String(ref.name || '').trim()) }, tr('У этого персонажа есть вещи в гардеробе. Впишите имя, и его вкладка вернётся.')) : null;
     return h('div', { class: 'sbi-person' },
         h('button', { type: 'button', class: `sbi-ava${src && !on ? ' off' : ''}`, 'aria-label': src ? tr(`Заменить портрет: {0}`, who) : tr(`Загрузить портрет: {0}`, who), title: src && !on ? tr('Портрет не отправляется') : '', onclick: () => uploadPortrait(ref, label, api) },
             src ? h('img', { src, alt: '' }) : '＋'),
@@ -193,11 +201,12 @@ function personRow({ who, slot, ref, fallback = '', onRemove, api, body }) {
                 oninput: (e) => {
                     ref.name = e.target.value; if (ref.name.trim()) delete ref.fresh; save();
                     if (nameless) nameless.hidden = hasUsableName(ref.name.trim() || fallback);
+                    if (tabless) tabless.hidden = Boolean(ref.name.trim());
                 },
                 // An extra person's name is also the name in the «now wearing» note for the chat model.
                 onchange: () => { if (slot === 'npc') updateOutfitInjection(); afterChange(); },
             }),
-            nameless),
+            nameless, tabless),
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': tr(`Ещё: {0}`, who), onclick: (e) => openMenu(e.currentTarget, menu) }, '⋯'));
 }
 
@@ -224,8 +233,9 @@ function build(body, api) {
     list.append(
         personRow({ who: tr('Герой'), slot: 'char', ref: refs.charRef, fallback: cn, api, body }),
         personRow({ who: tr('Я'), slot: 'user', ref: refs.userRef, fallback: userName(), api, body }));
-    listedNpcs(refs).forEach(({ npc, index }, n) => list.append(personRow({
-        who: tr(`Ещё персонаж {0}`, n + 1), slot: 'npc', ref: npc, api, body,
+    const owns = (npc) => Boolean(npc.id) && personHasThings(s.wardrobe, cn, npc.id);
+    listedNpcs(refs, owns).forEach(({ npc, index }, n) => list.append(personRow({
+        who: tr(`Ещё персонаж {0}`, n + 1), slot: 'npc', ref: npc, api, body, hasThings: owns(npc),
         onRemove: () => {
             const gone = removeNpc(refs, index);
             // Their clothes stay in the wardrobe as shared things; what they wore is forgotten with the row.

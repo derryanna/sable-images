@@ -6,7 +6,7 @@
 // this file lazily; node unit tests import it directly.
 
 import { isNaiV5, naiFixedParams } from './nai-comics.js';
-import { tr } from './src/core/i18n.js';
+import { tr, bothForms } from './src/core/i18n.js';
 
 export { isNaiV5Medium, naiFixedParams, NAI_MEDIUM_FIXED } from './nai-comics.js';
 
@@ -288,11 +288,16 @@ export function ensureNaiLibrary(settings) {
             changed = true;
         }
     }
-    for (const [list, seeds] of [[settings.naiStyles, NAI_SEED_STYLES], [settings.naiNegatives, NAI_SEED_NEGATIVES]]) {
-        for (const e of list) {
-            if (!NAI_OLD_SEED_VALUES[e.id]?.includes(e.value)) continue;
-            e.value = seeds.find(x => x.id === e.id).value;
-            changed = true;
+    // The seed values of this version replace the older ones once (a flag), and only in an entry the person never
+    // touched: it still carries the seed's own name (in either menu language) and holds the old value word for word. A renamed entry is theirs.
+    if (settings.naiSeedsRefreshed !== true) {
+        settings.naiSeedsRefreshed = true;
+        changed = true;
+        for (const [list, seeds] of [[settings.naiStyles, NAI_SEED_STYLES], [settings.naiNegatives, NAI_SEED_NEGATIVES]]) {
+            for (const e of list) {
+                if (!NAI_OLD_SEED_VALUES[e.id]?.includes(e.value) || !bothForms(seeds.find(x => x.id === e.id).name).includes(e.name)) continue;
+                e.value = seeds.find(x => x.id === e.id).value;
+            }
         }
     }
     if (!settings.naiActiveStyle || typeof settings.naiActiveStyle !== 'object') {

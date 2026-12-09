@@ -5,9 +5,9 @@ import { h, select, seg, row, switchRow, card, persistedSet, openMenu } from './
 import { getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers } from '../st/host.js';
 import { copyText } from '../st/files.js';
 import { EXT_NAME, isKnownApiType, retryCount, retryDelaySeconds } from '../core/settings.js';
-import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, keyBinding, keyUsable, bindLegacyKey, rebindAfterAddress, KEY_MISMATCH_TEXT } from '../core/routes.js';
+import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, keyBinding, keyUsable, bindLegacyKey, rebindAfterAddress, addressProblem, KEY_MISMATCH_TEXT } from '../core/routes.js';
 import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, vibesLabel, refsLabel, SAMPLER_NAMES } from '../core/summaries.js';
-import { naiTokenVerdict, naisteraTokenVerdict, pluginLine, checkKey, nextStep, starterInstruction } from '../core/check.js';
+import { naiTokenVerdict, naisteraTokenVerdict, modelListVerdict, pluginLine, checkKey, nextStep, starterInstruction } from '../core/check.js';
 import { tryRowLabel } from '../core/style-pick.js';
 import { buildAuthHeaders } from '../core/requests.js';
 import { listProfiles, saveProfile, applyProfile, deleteProfile, defaultProfileName, textConnection } from '../core/profiles.js';
@@ -23,7 +23,8 @@ import { openCharacters } from './characters-window.js';
 import { tr, LANGUAGES, storedLanguage, storeLanguage } from '../core/i18n.js';
 
 const OPEN_KEY = 'sable_images_open_v1';
-const openCards = persistedSet(OPEN_KEY, ['picture']);
+// A fresh install shows «Подключение» open: the newcomer's next step is written there.
+const openCards = persistedSet(OPEN_KEY, ['conn', 'picture']);
 const modelCache = new Map();   // connection key → [model ids]
 let lastCheck = null;           // what «Проверить» found: { key, code, text }; it speaks only for the connection it was run on
 let vibesAsked = false;         // the server's vibe list was asked for the «Вайбы» row
@@ -48,6 +49,8 @@ function textInput(key, { type = 'text', placeholder = '' } = {}) {
             // A key belongs to the route and address it was typed for; it is withheld from any other.
             if (key === 'apiKey') s.apiKeyFor = keyBinding(s);
             save();
+            // A verdict speaks for the key and the address it was given for: the line under «Проверить» follows the typing.
+            if (key === 'apiKey' || key === 'endpoint') syncStepLine(s);
         },
         onchange: () => { if (key === 'endpoint' && rebindAfterAddress(s, before)) save(); renderSettings(); },
     });
@@ -60,6 +63,20 @@ function numberInput(key, { min, max, step = 1 } = {}) {
         oninput: (e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n)) { s[key] = n; save(); } },
         onchange: () => renderSettings(),
     });
+}
+
+/** What the last check says about the connection as it is now; null when it was run on another address, key or model. */
+const currentCheck = (s) => (lastCheck?.key === checkKey(s) ? lastCheck : null);
+
+/** The line under «Проверить» and the «copy the example» button, brought in step with the fields without a rebuild. */
+function syncStepLine(s) {
+    const line = root?.querySelector('.sbi-step');
+    if (!line) return;
+    const step = nextStep(s, { check: currentCheck(s), drew: s.drewOnce === true });
+    line.hidden = !step;
+    if (step) { line.textContent = step.text; line.classList.toggle('warn', step.tone === 'warn'); }
+    const starter = root.querySelector('.sbi-starter');
+    if (starter) starter.hidden = !step?.starter;
 }
 
 const connKey = (c) => (c ? `${c.endpoint}|${c.apiKey.length}|${c.format}` : '');
@@ -121,6 +138,8 @@ function connectionCard(s, rows) {
     if (!isKnownApiType(s.apiType)) apiOptions.push({ value: s.apiType, label: tr(`{0} (не перенесён)`, s.apiType), disabled: true });
 
     // What was checked is said exactly: a token, a key with its address, the server plugin. None of them proves a picture will draw.
+    // The address or the key changed while the answer was on its way: the answer is about the old ones and is dropped.
+    const stale = (btn) => { btn.disabled = false; toast('info', tr('Подключение изменилось, пока шла проверка: нажмите «Проверить» ещё раз.'), 5000); };
     const check = async (e) => {
         const btn = e.currentTarget; btn.disabled = true;
         const key = checkKey(s);
@@ -129,21 +148,29 @@ function connectionCard(s, rows) {
             if (s.apiType === 'novelai' && naiVia(s) === 'account') {
                 const [vibes, r] = await Promise.all([fetchServerVibes(), fetch('/api/novelai/status', { method: 'POST', headers: headers(), body: '{}' }).catch(() => null)]);
                 const verdict = naiTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
+                if (checkKey(s) !== key) return stale(btn);
                 result = { ...verdict, text: verdict.text };
                 toast(verdict.code === 'ok' ? (vibes ? 'success' : 'warning') : 'error', `${verdict.text} ${pluginLine(Boolean(vibes))}`, 8000);
             } else if (s.apiType === 'novelai' && naiVia(s) === 'naistera') {
                 if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
                 const r = await fetch(`${naisteraBase(s)}/api/models`, { headers: buildAuthHeaders(s.apiKey, { Accept: 'application/json' }) }).catch(() => null);
                 result = naisteraTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
+                if (checkKey(s) !== key) return stale(btn);
                 toast(result.code === 'ok' ? 'success' : 'error', result.text, 6000);
             } else {
+                // The address comes first: without a server name nothing is asked at all.
+                const address = addressProblem(s);
+                if (address) throw new Error(address);
                 if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
-                const list = await fetchModelList({ endpoint: s.endpoint, apiKey: s.apiKey });
-                modelCache.set(connKey(textConnection(s, '') || { endpoint: s.endpoint, apiKey: s.apiKey, format: 'openai' }), list);
-                result = { code: 'ok', text: tr(`Адрес отвечает и принимает ключ. Моделей в списке: {0}.`, list.length) };
-                toast('success', result.text, 4000);
+                const asked = { endpoint: s.endpoint, apiKey: s.apiKey };
+                const list = await fetchModelList(asked);
+                if (checkKey(s) !== key) return stale(btn);
+                modelCache.set(connKey(textConnection(s, '') || { ...asked, format: 'openai' }), list);
+                result = modelListVerdict(list.length);
+                toast('success', result.text, 7000);
             }
         } catch (err) {
+            if (checkKey(s) !== key) return stale(btn);
             result = { code: 'unreachable', text: tr(`Не отвечает: {0}`, err.message) };
             toast('error', result.text, 6000);
         }
@@ -151,7 +178,7 @@ function connectionCard(s, rows) {
         btn.disabled = false;
         renderSettings();
     };
-    const step = nextStep(s, { check: lastCheck?.key === checkKey(s) ? lastCheck : null, drew: s.drewOnce === true });
+    const step = nextStep(s, { check: currentCheck(s), drew: s.drewOnce === true });
     const copyStarter = async () => {
         const text = starterInstruction(s.apiType);
         if (await copyText(text)) toast('success', tr('Пример скопирован: вставьте его в свой пресет чата.'), 4000);
@@ -186,8 +213,8 @@ function connectionCard(s, rows) {
         rows.tokenHint ? h('p', { class: 'sbi-hint' }, tr('Адрес и ключ не нужны: токен берётся из таверны.')) : null,
         !isKnownApiType(s.apiType) ? h('p', { class: 'sbi-hint warn' }, tr('Этот способ рисования сюда пока не перенесён. Выберите другой.')) : null,
         h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: check }, tr('Проверить')),
-        step ? h('p', { class: `sbi-hint sbi-step${step.tone === 'warn' ? ' warn' : ''}` }, step.text) : null,
-        step?.starter ? h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: copyStarter }, tr('Скопировать пример инструкции')) : null,
+        s.drewOnce === true ? null : h('p', { class: `sbi-hint sbi-step${step?.tone === 'warn' ? ' warn' : ''}`, hidden: !step }, step?.text || ''),
+        s.drewOnce === true ? null : h('button', { type: 'button', class: 'menu_button sbi-btn full sbi-starter', hidden: !step?.starter, onclick: copyStarter }, tr('Скопировать пример инструкции')),
     ];
     return card('conn', tr('Подключение'), connectionSummary(s), body, openCards);
 }

@@ -61,7 +61,8 @@ createServer(async (req, res) => {
         if (mode.fail) return json(res, { error: { message: 'the pretend service says no' } }, mode.fail);
         return json(res, { choices: [{ message: { images: [{ image_url: { url: `data:image/png;base64,${PNG}` } }] } }] });
     }
-    if (/^\/mock\/saved(-\d+)?\.png$/.test(url.pathname)) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); }
+    // A saved picture, also under the path the tavern itself gives a chat's pictures.
+    if (/^\/(mock|user\/images\/[^/]+)\/saved(-\d+)?\.png$/.test(url.pathname)) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); }
     if (url.pathname.startsWith('/api/')) return json(res, { error: 'look-only page' }, 404);
     const file = normalize(join(ROOT, decodeURIComponent(url.pathname)));
     if (file !== ROOT && !file.startsWith(ROOT + sep)) { res.writeHead(403); return res.end(); }

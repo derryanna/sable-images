@@ -22,10 +22,13 @@ export function hasUsableName(rawName) {
 // Placeholder names SillyTavern falls back to; "User" would match «the user walks».
 export const NAME_GENERIC_FALLBACKS = new Set(['user', 'character', 'char', 'persona', 'юзер', 'персонаж', 'чар']);
 
-/** Substring check with Unicode-aware word boundaries (Eva must not match "evangelion"). */
+/**
+ * Substring check with Unicode-aware word boundaries (Eva must not match "evangelion").
+ * Letters, marks and digits all continue a name: «Unit 2» is not found in «Unit 20».
+ */
 export function wordBoundaryIncludes(needle, haystack) {
     if (!needle || !haystack) return false;
-    const isLetter = ch => !!ch && /[\p{L}]/u.test(ch);
+    const isLetter = ch => !!ch && /[\p{L}\p{M}\p{N}]/u.test(ch);
     let idx = 0;
     while ((idx = haystack.indexOf(needle, idx)) !== -1) {
         const before = idx === 0 ? '' : haystack[idx - 1];
@@ -47,6 +50,58 @@ export function nameIsInPrompt(rawName, lowerPrompt) {
         if (NAME_GENERIC_FALLBACKS.has(lower)) return false;
         return wordBoundaryIncludes(lower, flat);
     });
+}
+
+/**
+ * The words of a name that was never typed into a name field (a card's or a persona's own name), as a name field:
+ * «Kai — the sixth» → «Kai, the, sixth». Nobody writes a card's whole title in a picture's description, so any
+ * word of it (two letters or more) finds the person, as it did before names became whole phrases.
+ */
+export function looseNames(rawName) {
+    return String(rawName || '').split(/[\s,;|/]+/).map(t => t.trim()).filter(t => t.length >= 2).join(', ');
+}
+
+/**
+ * The name field a row is looked for by: what the person typed (whole names), or, while the field is empty, the
+ * words of the fallback name (the card's or the persona's).
+ */
+export function namesToFind(typed, fallback = '') {
+    const own = String(typed || '').trim();
+    return own || looseNames(fallback);
+}
+
+/** A typed name field with the single words of its several-word names added: «Kai Vale» → «Kai Vale, Kai, Vale». */
+export function widenNames(rawName) {
+    const tokens = parseNameTokens(rawName);
+    const have = new Set(tokens.map(t => t.toLowerCase()));
+    const more = [];
+    for (const t of tokens) {
+        if (!t.includes(' ')) continue;
+        for (const word of t.split(' ')) {
+            const key = word.toLowerCase();
+            if (word.length < 2 || have.has(key)) continue;
+            have.add(key); more.push(word);
+        }
+    }
+    return more.length ? [String(rawName).trim().replace(/[,;|/\s]+$/, ''), ...more].join(', ') : rawName;
+}
+
+export const NAMES_WIDENED_FLAG = 'namesWidened';
+
+/**
+ * Once, on the first start of a version with whole names: every name typed before (when any word of a field found
+ * the person) gets its single words as further names, so nobody loses a portrait or an outfit silently and the
+ * person sees the added names in the field. Mutates settings; true when it ran (the caller saves).
+ */
+export function widenStoredNames(settings) {
+    if (!settings || settings[NAMES_WIDENED_FLAG] === true) return false;
+    settings[NAMES_WIDENED_FLAG] = true;
+    const rowsOf = (r) => [r?.charRef, r?.userRef, ...(Array.isArray(r?.npcReferences) ? r.npcReferences : [])];
+    const holders = [settings, ...Object.values(settings.perCharacterRefs && typeof settings.perCharacterRefs === 'object' ? settings.perCharacterRefs : {})];
+    for (const row of holders.flatMap(rowsOf)) {
+        if (row && typeof row === 'object' && typeof row.name === 'string' && row.name.trim()) row.name = widenNames(row.name);
+    }
+    return true;
 }
 
 export const hasPicture = (ref) => Boolean(ref?.imagePath || ref?.imageBase64 || ref?.imageData);

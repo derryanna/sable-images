@@ -38,8 +38,23 @@ export function setLanguage(lang) { language = lang === 'en' ? 'en' : 'ru'; }
 
 const fill = (text, args) => (args.length ? text.replace(/\{(\d+)\}/g, (whole, i) => (i < args.length ? String(args[i]) : whole)) : text);
 
+/**
+ * A line that comes from outside (the styles gallery writes its kinds in Russian): the English one when the
+ * table has it, the line itself otherwise.
+ */
+export function trData(text) {
+    return language === 'en' && Object.hasOwn(EN, text) ? EN[text] : text;
+}
+
 /** Translate a Russian line; `{0}`, `{1}` are filled from the other arguments. */
 export function tr(text, ...args) {
     const line = language === 'en' && Object.hasOwn(EN, text) ? EN[text] : text;
     return fill(line, args);
+}
+
+/** A menu line in both languages, whichever of the two it is given in: stored names are compared against both. */
+export function bothForms(line) {
+    if (Object.hasOwn(EN, line)) return [line, EN[line]];
+    const ru = Object.keys(EN).find(k => EN[k] === line);
+    return ru ? [ru, line] : [line];
 }

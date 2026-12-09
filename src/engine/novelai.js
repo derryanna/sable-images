@@ -10,7 +10,7 @@ import { naiVia, naisteraBaseFrom, naiRefsBlockedReason, naisteraAutoSize, NAIST
 import { characterRefs, naiPortraitSources, keepOnServer, portraitRows, portraitReport, peopleOutfitTags } from '../core/refs.js';
 import { fullItem } from '../core/wardrobe.js';
 import { tr } from '../core/i18n.js';
-import { failure } from '../core/failures.js';
+import { failure, serviceError } from '../core/failures.js';
 
 export const NAI_VIBE_API = '/api/plugins/nai-vibe';
 export { NAISTERA_BASE };
@@ -137,10 +137,10 @@ export async function prepareRefFile(file) {
 const naiHay = (prompt, instr) => [prompt, instr?.base, ...(instr?.characters || []).flatMap(c => [c.name, c.prompt])].filter(Boolean).join(' \n ').toLowerCase();
 
 /** `seen` (a Map) gets what became of each portrait: 'sent', 'nofile', or 'limit' when there was no room left. */
-async function collectPortraitRefs(hay, settings, room, seen = null) {
+async function collectPortraitRefs(hay, settings, room, seen = null, scene = null) {
     const out = [];
     if (!settings.novelaiPortraitRefs) return out;
-    const cn = charName();
+    const cn = scene ? scene.charName : charName();
     const refs = characterRefs(settings, cn);
     const n = Number(settings.novelaiPortraitStrength);
     const strength = Number.isFinite(n) ? Math.min(nl.NAI_REF_MAX_STRENGTH, Math.max(0, n)) : 1;
@@ -154,7 +154,7 @@ async function collectPortraitRefs(hay, settings, room, seen = null) {
     };
     const w = settings.wardrobe;
     // The per-person «send portrait» switches apply here as on the other routes.
-    for (const d of naiPortraitSources({ settings, refs, hay, charName: cn, userName: userName() })) {
+    for (const d of naiPortraitSources({ settings, refs, hay, charName: cn, userName: scene ? scene.userName : userName() })) {
         if (out.length >= room) { if (d.ref) seen?.set(d.ref, 'limit'); continue; }
         if (d.kind === 'outfit') {
             const item = fullItem(w, cn, d.who);
@@ -164,23 +164,27 @@ async function collectPortraitRefs(hay, settings, room, seen = null) {
     return out;
 }
 
-async function failText(response, label) {
+/** A failed answer as an error: the status and a short safe text. The raw body is neither logged nor shown. */
+async function failed(response, label, settings) {
     const text = await response.text().catch(() => '');
-    return `${label} (${response.status}): ${text || response.statusText || tr('генерация не удалась')}`;
+    return serviceError(label, response.status, text, [settings.apiKey], response.statusText || tr('генерация не удалась'));
 }
 
 /**
  * One NovelAI picture. `tag` = a parsed instruction ({ prompt, instruction, aspectRatio }).
  * Returns { dataUrl, styleLabel, portraits } (`portraits`: see portraitReport).
+ * `scene` = the names of the chat the draw started in ({ charName, userName }), taken before any wait: portraits
+ * and outfits are looked up for that chat even when another one is opened while the plugin answers.
  */
-export async function generateNovelAI(tag, settings = getSettings()) {
+export async function generateNovelAI(tag, settings = getSettings(), scene = null) {
+    const cn = scene ? scene.charName : charName(), un = scene ? scene.userName : userName();
     // A legacy [IMG:GEN:…] instruction (also one already stored as a picture tag) gets the outfit text the other routes put in front of the prompt.
     const source = tag.instruction && (tag.isNewFormat === false || tag.fromLegacy === true) ? withOutfitPrefix(tag.instruction, tag.outfitPrefix) : tag.instruction;
     // A picture that stands alone (a thing or a face drawn from words): nothing of the scene and nothing paid goes with it.
     const alone = tag.standalone === true;
     const parsed = nc.parseNaiInstruction(source || { prompt: tag.prompt });
     // The clothes of the extra people named in the picture go into each one's own character prompt.
-    const instr = alone ? parsed : dressCharacters(parsed, peopleOutfitTags({ settings, refs: characterRefs(settings, charName()), hay: naiHay(tag.prompt, parsed), charName: charName() }));
+    const instr = alone ? parsed : dressCharacters(parsed, peopleOutfitTags({ settings, refs: characterRefs(settings, cn), hay: naiHay(tag.prompt, parsed), charName: cn }));
     nl.ensureNaiLibrary(settings);
     const via = naiVia(settings);
     const viaPlugin = via === 'account' && await pluginAvailable();
@@ -211,7 +215,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     const common = { styleTags, styleSuffix: tag.plain === true ? '' : look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
     // What became of each portrait row. Through a proxy or Naistera none goes: every wanted one is reported as such.
     const hay = naiHay(tag.prompt, instr);
-    const rows = alone ? [] : portraitRows({ settings, refs: characterRefs(settings, charName()), lower: hay, charName: charName(), userName: userName() });
+    const rows = alone ? [] : portraitRows({ settings, refs: characterRefs(settings, cn), lower: hay, charName: cn, userName: un });
     const notTaken = portraitReport(rows, null);
     const dropped = alone ? '' : [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || settings.novelaiPortraitRefs) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
 
@@ -226,7 +230,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
         try {
             response = await robustFetch(`${base}/api/generate`, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
         } catch (e) { throw new Error(tr(`NovelAI через Naistera: {0} не ответил (сеть / CORS). {1}`, base, e?.message || '').trim()); }
-        if (!response.ok) throw new Error(await failText(response, tr('NovelAI через Naistera')));
+        if (!response.ok) throw await failed(response, tr('NovelAI через Naistera'), settings);
         const result = await response.json();
         if (!result?.data_url) throw failure(tr('NovelAI через Naistera: в ответе нет картинки'), 'noimage');
         return { dataUrl: await withBubbles(result.data_url, instr), styleLabel, portraits: notTaken };
@@ -239,7 +243,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
         if (dropped) warnOnce(`proxy:${dropped}`, tr(`Через прокси {0} не отправляются`, dropped));
         log('INFO', `NovelAI (proxy): model=${body.model}, ${body.size}, steps=${body.steps}, style=${styleLabel}`);
         const response = await robustFetch(`${endpoint}/v1/images/generations`, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
-        if (!response.ok) throw new Error(await failText(response, tr('NovelAI через прокси')));
+        if (!response.ok) throw await failed(response, tr('NovelAI через прокси'), settings);
         const found = extractImageFromChatResponse(await response.json());
         if (!found) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
         const dataUrl = /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
@@ -258,7 +262,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     const preciseOk = !alone && viaPlugin && nl.naiSupportsPreciseRefs(model) && params.allowAnlas;
     const seen = new Map();
     const portraitsGo = preciseOk && settings.novelaiPortraitRefs === true;
-    if (preciseOk) preciseRefs.push(...await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX - preciseRefs.length, seen));
+    if (preciseOk) preciseRefs.push(...await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX - preciseRefs.length, seen, { charName: cn, userName: un }));
     if (!alone && (preciseRefs.length || settings.novelaiPortraitRefs)) {
         const why = naiRefsBlockedReason({ viaPlugin, modelTakesRefs: nl.naiSupportsPreciseRefs(model), allowAnlas: params.allowAnlas });
         // Either source asked for (the list or the automatic portraits) and blocked: say so once.
@@ -274,7 +278,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     const response = await robustFetch(viaPlugin ? `${NAI_VIBE_API}/generate` : '/api/novelai/generate-image', { method: 'POST', headers: headers(), body: JSON.stringify(body) });
     if (!response.ok) {
         if (!viaPlugin && response.status === 400) throw failure(tr('NovelAI: токен не найден в таверне. Вставьте его в API Connections → NovelAI и нажмите Connect.'), 'key');
-        throw new Error(await failText(response, 'NovelAI'));
+        throw await failed(response, 'NovelAI', settings);
     }
     const b64 = await response.text();
     if (!b64) throw failure(tr('NovelAI вернул пустой ответ'), 'noimage');

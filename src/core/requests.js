@@ -1,6 +1,6 @@
 // Request bodies and response parsing for OpenAI-compatible and Gemini image routes. Pure.
 
-import { maxGenerationRefs } from './routes.js';
+import { maxGenerationRefs, originOf } from './routes.js';
 import { tr } from './i18n.js';
 import { nameIsInPrompt } from './names.js';
 
@@ -13,6 +13,9 @@ export function normalizeApiEndpoint(raw) {
     // A bare host is read as https, the same way the key binding reads it: a relative address would send the
     // request, and the key with it, to the tavern itself.
     if (s && !/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = `https://${s.replace(/^\/+/, '')}`;
+    // An address without a server name («https://») is no address: what is left of it would be read as a path
+    // on the tavern itself, and the key would go there.
+    if (!originOf(s)) return '';
     return s.replace(/\/+$/, '').replace(/\/v1(beta)?$/i, '').replace(/\/+$/, '');
 }
 

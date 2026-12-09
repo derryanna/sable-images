@@ -1,7 +1,7 @@
 // A thing for the wardrobe or a face for a portrait, drawn from typed words. Pure.
 // The request is a standalone one: only the words go out, never the scene's portraits, outfits or paid references.
 
-import { naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES } from './routes.js';
+import { naiVia, isNaiMedium, NAI_MODELS, NAI_ROUTES, API_NAMES } from './routes.js';
 import { tr } from './i18n.js';
 
 /** How many tries are kept to pick from; an older one is dropped when a fifth is drawn. */
@@ -75,7 +75,10 @@ export function standaloneSettings(job, { plain = false } = {}) {
         novelaiModelFromBlock: false,
         // A fixed seed would give the same picture on every «draw again».
         novelaiSeed: -1,
-        novelaiVibesOff: plain ? true : job.novelaiVibesOff === true,
+        // No vibe rides along, the built-in one included: the window has no control for them.
+        novelaiVibesOff: true, novelaiVibes: [],
+        // One tap is one request: «Нарисовать ещё» is the retry.
+        maxRetries: 0,
         slayStyle: plain ? '' : (job.slayStyle || ''),
         slayStyleName: plain ? '' : (job.slayStyleName || ''),
     };
@@ -90,7 +93,9 @@ export function drawCostLines(settings = {}) {
     const rest = tr('Портреты, одежда и платные референсы не уходят. Попытка, которую вы не взяли, тоже потрачена.');
     if (api === 'novelai') {
         const via = naiVia(settings);
-        const model = NAI_MODELS.find(m => m.id === settings.novelaiModel)?.short || String(settings.novelaiModel || '');
+        // A proxy has no Medium Effort: the request goes to V5 Full, and the line names what is really asked for.
+        const id = via === 'proxy' && isNaiMedium(settings.novelaiModel) ? 'nai-diffusion-5-full' : settings.novelaiModel;
+        const model = NAI_MODELS.find(m => m.id === id)?.short || String(id || '');
         const route = NAI_ROUTES.find(r => r.id === via)?.summary || via;
         const who = ['NovelAI', route, model].filter(Boolean).join(' · ');
         const price = via === 'account'

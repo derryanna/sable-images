@@ -17,7 +17,7 @@ const STATUS = { 401: 'key', 403: 'key', 402: 'paid', 408: 'timeout', 429: 'rate
 export function failureCode(error) {
     if (FAILURE_CODES.includes(error?.code)) return error.code;
     const text = String(error?.message ?? error ?? '');
-    const status = Number(text.match(/\((\d{3})\)\s*:/)?.[1] || text.match(/\bHTTP (\d{3})\b/)?.[1] || 0);
+    const status = Number(text.match(/\((\d{3})\)(?:\s*:|\s*$)/)?.[1] || text.match(/\bHTTP (\d{3})\b/)?.[1] || 0);
     const low = text.toLowerCase();
     if (/timed out|timeout/.test(low)) return 'timeout';
     if (/failed to fetch|network ?error|networkerror|load failed|cors|econn|enotfound/.test(low)) return 'network';
@@ -31,6 +31,43 @@ export function failureCode(error) {
     return 'unknown';
 }
 
+/**
+ * A service's answer to a failed request, as a short text that is safe to show and to log: the reason field of a
+ * JSON answer (or the start of a plain text), one line, at most 160 characters, never a page of markup, and with
+ * every given secret (the key that was sent) and anything that looks like a key cut out.
+ */
+export function safeServiceText(body, secrets = []) {
+    let text = String(body ?? '').trim();
+    if (!text) return '';
+    try {
+        const j = JSON.parse(text);
+        const pick = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' ? (pick(v.message) || pick(v.error) || pick(v.detail) || pick(v.msg) || '') : '');
+        text = pick(j?.error) || pick(j?.message) || pick(j?.detail) || pick(j?.msg) || '';
+    } catch { /* not JSON: plain text */ }
+    if (/^\s*<(!doctype|html|head|body)\b/i.test(text)) return '';
+    text = scrubSecrets(text, secrets).replace(/\s+/g, ' ').trim();
+    return text.length > 160 ? `${text.slice(0, 160)}…` : text;
+}
+
+/** Cut secrets out of a text: the given values, and anything shaped like a bearer token or a provider key. */
+export function scrubSecrets(text, secrets = []) {
+    let out = String(text ?? '');
+    for (const secret of secrets) {
+        const v = String(secret || '').trim();
+        if (v.length >= 6) out = out.split(v).join('[key]');
+    }
+    return out
+        .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [key]')
+        .replace(/\b(sk|pk|pst|key|tok)-[A-Za-z0-9_-]{12,}/g, '[key]')
+        .replace(/\bAIza[A-Za-z0-9_-]{20,}/g, '[key]');
+}
+
+/** The error for a failed request: the status (the failure code is read from it) and the short safe text, nothing else. */
+export function serviceError(label, status, body, secrets = [], fallback = '') {
+    const text = safeServiceText(body, secrets) || fallback;
+    return new Error(`${label} (${status}): ${text}`.replace(/:\s*$/, ''));
+}
+
 /** A code as it may be stored in a tag: a known one, or '' (an old failed picture has only the bare mark). */
 export function knownFailureCode(value) {
     const v = String(value || '').trim().toLowerCase();
@@ -41,7 +78,7 @@ export function knownFailureCode(value) {
 export function failureAdvice(code) {
     switch (knownFailureCode(code)) {
         case 'setup': return tr('Подключение не настроено. Откройте «Подключение» в настройках, потом нажмите «Ещё раз».');
-        case 'key': return tr('Ключ или токен не приняли. Проверьте его в «Подключении», потом нажмите «Ещё раз».');
+        case 'key': return tr('Ключа или токена нет, либо его не приняли. Свой ключ лежит в «Подключении», токен аккаунта NovelAI в API Connections таверны. Потом нажмите «Ещё раз».');
         case 'paid': return tr('Сервис просит оплату: кончился баланс или лимит. Проверьте счёт у сервиса.');
         case 'rate': return tr('Слишком много запросов подряд. Подождите минуту и нажмите «Ещё раз».');
         case 'busy': return tr('Сервис сейчас не отвечает. Попробуйте чуть позже.');
