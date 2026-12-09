@@ -78,6 +78,15 @@ if (q.get('profile') === '1') {
     store.connectionManager = { profiles: [{ id: 'p1', name: 'Pretend chat model', mode: 'cc' }] };
     if (sable) sable.wardrobe.describeProfileId = 'p1';
 }
+// ?profiles=1: three tavern connection profiles (one is not Chat Completion), the second is the one the chat uses now;
+// nothing is chosen for descriptions. ?trackers=1 adds Sable Trackers' settings with the first profile chosen there.
+if (q.get('profiles') === '1') {
+    store.connectionManager = { selectedProfile: 'c2', profiles: [{ id: 'c1', name: 'Small helper model', mode: 'cc' }, { id: 'c2', name: 'Main story model with quite a long name', mode: 'cc' }, { id: 'c3', name: 'Old text model', mode: 'tc' }] };
+    if (q.get('trackers') === '1') store.sableTrackers = { profileId: 'c1' };
+}
+// ?drew=1: a picture was drawn before (the helper keeps quiet); ?helper=off|on sets its stored state.
+if (sable && q.get('drew') === '1') sable.drewOnce = true;
+if (sable && q.get('helper')) sable.helper = q.get('helper');
 // ?prev=1 switches «the previous picture of the chat» on; ?seed=N fixes the NovelAI seed.
 if (sable && q.get('prev') === '1') sable.previousPicture = true;
 if (sable && q.get('seed')) sable.novelaiSeed = Number(q.get('seed'));

@@ -65,6 +65,8 @@ export const DEFAULTS = Object.freeze({
     textStyleActive: '',
     // A picture was drawn at least once: the newcomer's next-step line is no longer shown.
     drewOnce: false,
+    // The first-start helper: '' = shown until the first picture, 'off' = closed by the person, 'on' = asked for again.
+    helper: '',
     // NovelAI (names shared with nai-library.js)
     novelaiVia: 'account',
     novelaiModel: 'nai-diffusion-5-full',

@@ -8,6 +8,7 @@ import {
     ensureTextStyles, textStyles, addTextStyle, updateTextStyle, removeTextStyle, duplicateTextStyle, toggleTextStyle, useTextStyle,
     PROSE_KINDS, proseKindsOf, filterProse,
 } from '../core/text-styles.js';
+import { windowHelp } from '../core/helper.js';
 import { tr } from '../core/i18n.js';
 
 const WINDOW_ID = 'sable_images_picker';
@@ -138,7 +139,7 @@ export function openStyleTextPicker(onchange = () => {}) {
     };
 
     return openWindow({
-        id: WINDOW_ID, title: tr('Стиль'), build,
+        id: WINDOW_ID, title: tr('Стиль'), build, help: windowHelp('textstyles'),
         actions: [{ icon: 'fa-plus', label: tr('Добавить свой стиль'), onclick: (api) => { shown = null; editing = { id: null, name: '', value: '' }; api.rerender(); } }],
     });
 }

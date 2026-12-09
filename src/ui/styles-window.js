@@ -7,6 +7,7 @@ import { getSettings, save, toast, askText, confirmBox } from '../st/host.js';
 import { pickFile, downloadText } from '../st/files.js';
 import { loadNaiGallery } from '../st/catalogues.js';
 import { stylesStartTab, splitByFamily, galleryFor, inLibrary, tryBarText, otherFamilyNote, otherFamily, FAMILY_NAMES } from '../core/style-pick.js';
+import { windowHelp } from '../core/helper.js';
 import { tr, trData } from '../core/i18n.js';
 
 // The kinds the styles gallery uses today, named here so the English table knows them (the gallery sends them in Russian).
@@ -234,5 +235,5 @@ export function openEntryPicker(kind, onchange = () => {}) {
         return items.filter(Boolean).map(it => ({ ...it, label: [h('i', { class: `fa-solid fa-fw ${it.icon} sbi-mi`, 'aria-hidden': 'true' }), it.label] }));
     };
 
-    return openWindow({ id: WINDOW_ID, title: KIND[kind].title, build, menu, actions });
+    return openWindow({ id: WINDOW_ID, title: KIND[kind].title, build, menu, actions, help: windowHelp(kind) });
 }

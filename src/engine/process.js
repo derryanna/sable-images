@@ -8,6 +8,7 @@ import { rememberStyle, styleLabelFor, rememberPortraits, portraitsFor } from '.
 import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
 import { generateForTag, sceneNow } from './generate.js';
 import { h } from '../ui/dom.js';
+import { cat } from '../ui/cat.js';
 import { tr } from '../core/i18n.js';
 
 const COOLDOWN_MS = 5000;
@@ -44,7 +45,7 @@ const againButton = (target) => h('button', { type: 'button', class: 'menu_butto
  * own reason under it when there is one (this session only), and «Ещё раз», the picture's own redraw button.
  */
 function errorPlaceholder(advice, detail, instruction) {
-    const el = h('div', { class: 'sbi sbi-ph sbi-ph-error', role: 'alert' },
+    const el = h('div', { class: 'sbi sbi-ph sbi-ph-error', role: 'alert' }, cat('oops'),
         h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice), detail ? h('div', { class: 'sbi-ph-detail' }, String(detail).slice(0, 180)) : null),
         againButton(() => el));
     if (instruction) el.setAttribute('data-iig-instruction', instruction);
@@ -55,7 +56,7 @@ function errorPlaceholder(advice, detail, instruction) {
 function failNote(wrap, advice) {
     clearNote(wrap);
     const cap = captionsOf(wrap).pop() || null;
-    const note = h('div', { class: 'sbi sbi-ph sbi-ph-error sbi-note', role: 'alert' },
+    const note = h('div', { class: 'sbi sbi-ph sbi-ph-error sbi-note', role: 'alert' }, cat('oops'),
         h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice)),
         againButton(() => wrap.querySelector('[data-iig-instruction]')),
         h('button', { type: 'button', class: 'menu_button sbi-btn icon', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: (e) => { e.preventDefault(); e.stopPropagation(); note.remove(); } }, '✕'));

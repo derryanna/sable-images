@@ -109,6 +109,17 @@ export function userName() {
     return String(c.name1 || c.user_name || c.chatMetadata?.user_name || '').trim();
 }
 
+/** The connection profile the chat uses right now (the tavern's own choice); '' when none is selected. */
+export function chatProfileId() {
+    return String(ctx().extensionSettings?.connectionManager?.selectedProfile || '');
+}
+
+/** The connection profile chosen in Sable Trackers, when that extension is installed; '' otherwise. Only read. */
+export function trackersProfileId() {
+    const id = ctx().extensionSettings?.sableTrackers?.profileId;
+    return typeof id === 'string' ? id : '';
+}
+
 /** SLAY Images running in the same page: two extensions would both draw every picture. */
 export function slayIsRunning() {
     return Boolean(globalThis.slayWardrobe) && ctx().extensionSettings?.[SLAY_IMAGE_KEY]?.enabled !== false;

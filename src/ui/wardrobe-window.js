@@ -15,6 +15,7 @@ import { askCategory, askNewItem, askOwner, askDescribeFirst, draftDescription, 
 import { askTags, tagFilterChip } from './wardrobe-tags.js';
 import { shareItemPng, readOutfitFile, cardInFile } from './wardrobe-share.js';
 import { openDrawWindow } from './draw-window.js';
+import { windowHelp } from '../core/helper.js';
 import { tr } from '../core/i18n.js';
 
 const WAND_ID = 'sable_images_wand';
@@ -448,7 +449,7 @@ export function openWardrobe(onchange = null) {
     fresh = null;
     // Portraits sit one tap away: the window opens over this one and closing it comes back here.
     const actions = [{ icon: 'fa-user', label: tr('Портреты'), onclick: () => openCharacters() }];
-    return openWindow({ id: 'sable_images_wardrobe', title: tr('Гардероб'), build, menu: windowMenu, actions });
+    return openWindow({ id: 'sable_images_wardrobe', title: tr('Гардероб'), build, menu: windowMenu, actions, help: windowHelp('wardrobe') });
 }
 
 export function setWardrobeListener(fn) { afterChange = fn; }

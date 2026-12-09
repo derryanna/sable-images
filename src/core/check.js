@@ -71,7 +71,8 @@ export function starterInstruction(apiType) {
 }
 
 /**
- * The line under «Проверить»: what is still missing, or what to do once everything is set.
+ * Where the connection stands on the way to a first picture: what is still missing, what to press, or that it is ready.
+ * The panel shows the «warn» ones under «Проверить»; the helper's first step shows all of them.
  *   { tone: 'warn' | 'todo' | 'ready', text, starter } · null when no line is needed.
  * `check` = the last check result for this very connection ({ code, text }) or null; `drew` = a picture was drawn before.
  */
@@ -91,10 +92,8 @@ export function nextStep(settings = {}, { check = null, drew = false } = {}) {
     }
     // Only what the check really showed is said: an accepted token, or just an address that answers.
     const lead = check.code === 'ok' ? tr('Подключение готово.') : tr('Адрес отвечает; ключ проверит первая картинка.');
-    return {
-        tone: 'ready', starter: true,
-        text: `${lead} ${tr('Картинка рисуется, когда пресет чата пишет в ответе инструкцию картинки. Ваш пресет её не пишет: скопируйте пример и вставьте в него. Инструкции лежат в блоках ExtBlocks: включите галочку ExtBlocks наверху.')}`,
-    };
+    // What the chat preset has to do next is the helper's second step.
+    return { tone: 'ready', starter: true, text: lead };
 }
 
 /** One line for a batch of uploaded files: how many went in and which did not, with the reason. */

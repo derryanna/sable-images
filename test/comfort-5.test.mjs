@@ -62,8 +62,8 @@ test('S2: the line names what is missing, then the check, then the preset', () =
     assert.equal(bad.tone, 'warn'); assert.equal(bad.text, 'no token here');
     const ready = nextStep(account(), { check: { code: 'ok', text: 'fine' } });
     assert.equal(ready.tone, 'ready'); assert.equal(ready.starter, true);
-    assert.match(ready.text, /пресет/);
-    assert.match(ready.text, /ExtBlocks/);
+    // What the preset has to do is the helper's second step since 0.17.0; the line itself only says «ready».
+    assert.match(ready.text, /^Подключение готово\.$/);
 });
 
 test('S2: once a picture was drawn the line is gone', () => {

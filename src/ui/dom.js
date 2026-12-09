@@ -1,4 +1,5 @@
 import { tr } from '../core/i18n.js';
+import { cat } from './cat.js';
 // Small DOM helpers shared by the three screens. No innerHTML with data: text always goes in as text nodes.
 
 /** h('div', { class: 'x', onclick: fn, dataset: { a: 1 } }, child, 'text', [more]) */
@@ -83,8 +84,9 @@ export function persistedSet(key, initial = []) {
  * build(body, api) fills it; api.close() closes it, api.rerender() runs build again.
  * `menu` = () => [{ label, onclick }] for the ⋯ button in the title row.
  * `actions` = [{ icon, label, onclick }]: icon buttons in the title row, in front of ⋯.
+ * `help` = a few lines about this window: a «?» in the title row shows them under it, a second tap hides them.
  */
-export function openWindow({ id, title, build, menu = null, onclose = null, actions = null }) {
+export function openWindow({ id, title, build, menu = null, onclose = null, actions = null, help = null }) {
     document.getElementById(id)?.remove();
     const body = h('div', { class: 'sbi-winbody' });
     const api = {
@@ -95,6 +97,7 @@ export function openWindow({ id, title, build, menu = null, onclose = null, acti
     const head = h('div', { class: 'sbi-winhead' }, h('b', {}, title),
         (actions || []).filter(Boolean).map(a => h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': a.label, title: a.label, onclick: () => a.onclick(api) },
             h('i', { class: `fa-solid ${a.icon}`, 'aria-hidden': 'true' }))),
+        help?.length ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost sbi-helpbtn', 'aria-label': tr('Что здесь'), title: tr('Что здесь'), 'aria-expanded': 'false', onclick: (e) => toggleHelp(e.currentTarget, help) }, '?') : null,
         menu ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Ещё'), title: tr('Ещё'), onclick: (e) => openMenu(e.currentTarget, menu(api)) }, '⋯') : null,
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: () => api.close() }, '✕'));
     const overlay = h('div', { class: 'sbi sbi-overlay', id, onclick: (e) => { if (e.target === overlay) api.close(); } },
@@ -103,6 +106,18 @@ export function openWindow({ id, title, build, menu = null, onclose = null, acti
     document.addEventListener('keydown', onKey);
     build(body, api);
     return api;
+}
+
+/** The box behind a window's «?»: the helper's face and a few fixed lines, between the title row and the body. */
+function toggleHelp(button, lines) {
+    const win = button.closest('.sbi-win');
+    const open = win.querySelector(':scope > .sbi-helpbox');
+    button.setAttribute('aria-expanded', open ? 'false' : 'true');
+    if (open) { open.remove(); return; }
+    const box = h('div', { class: 'sbi-helpbox', role: 'note' }, cat('hello'),
+        h('div', { class: 'sbi-helper-main' }, h('ul', {}, lines.map(line => h('li', {}, line))),
+            h('div', { class: 'sbi-helper-foot' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { box.remove(); button.setAttribute('aria-expanded', 'false'); button.focus(); } }, tr('Понятно')))));
+    win.querySelector(':scope > .sbi-winhead').after(box);
 }
 
 /** A small menu under a button: [{ label, onclick, danger }]. Closes on any tap. */

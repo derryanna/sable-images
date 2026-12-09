@@ -3,11 +3,11 @@
 import * as nl from '../../nai-library.js';
 import { h, select, seg, row, switchRow, card, persistedSet, openMenu } from './dom.js';
 import { getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers } from '../st/host.js';
-import { copyText } from '../st/files.js';
 import { EXT_NAME, isKnownApiType, retryCount, retryDelaySeconds } from '../core/settings.js';
 import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, keyBinding, keyUsable, bindLegacyKey, rebindAfterAddress, addressProblem, KEY_MISMATCH_TEXT } from '../core/routes.js';
 import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, vibesLabel, refsLabel, SAMPLER_NAMES } from '../core/summaries.js';
-import { naiTokenVerdict, naisteraTokenVerdict, modelListVerdict, pluginLine, checkKey, nextStep, starterInstruction } from '../core/check.js';
+import { naiTokenVerdict, naisteraTokenVerdict, modelListVerdict, pluginLine, checkKey, nextStep } from '../core/check.js';
+import { helperBox, helperAgain, syncHelperStatus } from './helper.js';
 import { tryRowLabel } from '../core/style-pick.js';
 import { buildAuthHeaders } from '../core/requests.js';
 import { listProfiles, saveProfile, applyProfile, deleteProfile, defaultProfileName, textConnection } from '../core/profiles.js';
@@ -68,15 +68,66 @@ function numberInput(key, { min, max, step = 1 } = {}) {
 /** What the last check says about the connection as it is now; null when it was run on another address, key or model. */
 const currentCheck = (s) => (lastCheck?.key === checkKey(s) ? lastCheck : null);
 
-/** The line under «Проверить» and the «copy the example» button, brought in step with the fields without a rebuild. */
+/** What is wrong with the connection as it is now (a field still empty, a check that failed); null when nothing is. */
+const connectionWarning = (s) => {
+    const step = nextStep(s, { check: currentCheck(s), drew: s.drewOnce === true });
+    return step?.tone === 'warn' ? step : null;
+};
+
+/** The line under «Проверить» and the helper's first step, brought in step with the fields without a rebuild. */
 function syncStepLine(s) {
+    syncHelperStatus(root, s, currentCheck(s));
     const line = root?.querySelector('.sbi-step');
     if (!line) return;
-    const step = nextStep(s, { check: currentCheck(s), drew: s.drewOnce === true });
-    line.hidden = !step;
-    if (step) { line.textContent = step.text; line.classList.toggle('warn', step.tone === 'warn'); }
-    const starter = root.querySelector('.sbi-starter');
-    if (starter) starter.hidden = !step?.starter;
+    const warn = connectionWarning(s);
+    line.hidden = !warn;
+    line.textContent = warn?.text || '';
+}
+
+// What was checked is said exactly: a token, a key with its address, the server plugin. None of them proves a picture will draw.
+// The address or the key changed while the answer was on its way: the answer is about the old ones and is dropped.
+const staleCheck = (btn) => { btn.disabled = false; toast('info', tr('Подключение изменилось, пока шла проверка: нажмите «Проверить» ещё раз.'), 5000); };
+
+/** «Проверить»: the button of the connection card and of the helper's first step. */
+async function runCheck(e) {
+    const s = getSettings();
+    const stale = staleCheck;
+    const btn = e.currentTarget; btn.disabled = true;
+    const key = checkKey(s);
+    let result;
+    try {
+        if (s.apiType === 'novelai' && naiVia(s) === 'account') {
+            const [vibes, r] = await Promise.all([fetchServerVibes(), fetch('/api/novelai/status', { method: 'POST', headers: headers(), body: '{}' }).catch(() => null)]);
+            const verdict = naiTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
+            if (checkKey(s) !== key) return stale(btn);
+            result = { ...verdict, text: verdict.text };
+            toast(verdict.code === 'ok' ? (vibes ? 'success' : 'warning') : 'error', `${verdict.text} ${pluginLine(Boolean(vibes))}`, 8000);
+        } else if (s.apiType === 'novelai' && naiVia(s) === 'naistera') {
+            if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
+            const r = await fetch(`${naisteraBase(s)}/api/models`, { headers: buildAuthHeaders(s.apiKey, { Accept: 'application/json' }) }).catch(() => null);
+            result = naisteraTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
+            if (checkKey(s) !== key) return stale(btn);
+            toast(result.code === 'ok' ? 'success' : 'error', result.text, 6000);
+        } else {
+            // The address comes first: without a server name nothing is asked at all.
+            const address = addressProblem(s);
+            if (address) throw new Error(address);
+            if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
+            const asked = { endpoint: s.endpoint, apiKey: s.apiKey };
+            const list = await fetchModelList(asked);
+            if (checkKey(s) !== key) return stale(btn);
+            modelCache.set(connKey(textConnection(s, '') || { ...asked, format: 'openai' }), list);
+            result = modelListVerdict(list.length);
+            toast('success', result.text, 7000);
+        }
+    } catch (err) {
+        if (checkKey(s) !== key) return stale(btn);
+        result = { code: 'unreachable', text: tr(`Не отвечает: {0}`, err.message) };
+        toast('error', result.text, 6000);
+    }
+    lastCheck = { key, ...result };
+    btn.disabled = false;
+    renderSettings();
 }
 
 const connKey = (c) => (c ? `${c.endpoint}|${c.apiKey.length}|${c.format}` : '');
@@ -137,53 +188,7 @@ function connectionCard(s, rows) {
     const apiOptions = Object.entries(API_NAMES).map(([value, label]) => ({ value, label: value === 'openai' ? tr(`{0} (банана и др.)`, label) : label }));
     if (!isKnownApiType(s.apiType)) apiOptions.push({ value: s.apiType, label: tr(`{0} (не перенесён)`, s.apiType), disabled: true });
 
-    // What was checked is said exactly: a token, a key with its address, the server plugin. None of them proves a picture will draw.
-    // The address or the key changed while the answer was on its way: the answer is about the old ones and is dropped.
-    const stale = (btn) => { btn.disabled = false; toast('info', tr('Подключение изменилось, пока шла проверка: нажмите «Проверить» ещё раз.'), 5000); };
-    const check = async (e) => {
-        const btn = e.currentTarget; btn.disabled = true;
-        const key = checkKey(s);
-        let result;
-        try {
-            if (s.apiType === 'novelai' && naiVia(s) === 'account') {
-                const [vibes, r] = await Promise.all([fetchServerVibes(), fetch('/api/novelai/status', { method: 'POST', headers: headers(), body: '{}' }).catch(() => null)]);
-                const verdict = naiTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
-                if (checkKey(s) !== key) return stale(btn);
-                result = { ...verdict, text: verdict.text };
-                toast(verdict.code === 'ok' ? (vibes ? 'success' : 'warning') : 'error', `${verdict.text} ${pluginLine(Boolean(vibes))}`, 8000);
-            } else if (s.apiType === 'novelai' && naiVia(s) === 'naistera') {
-                if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
-                const r = await fetch(`${naisteraBase(s)}/api/models`, { headers: buildAuthHeaders(s.apiKey, { Accept: 'application/json' }) }).catch(() => null);
-                result = naisteraTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
-                if (checkKey(s) !== key) return stale(btn);
-                toast(result.code === 'ok' ? 'success' : 'error', result.text, 6000);
-            } else {
-                // The address comes first: without a server name nothing is asked at all.
-                const address = addressProblem(s);
-                if (address) throw new Error(address);
-                if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
-                const asked = { endpoint: s.endpoint, apiKey: s.apiKey };
-                const list = await fetchModelList(asked);
-                if (checkKey(s) !== key) return stale(btn);
-                modelCache.set(connKey(textConnection(s, '') || { ...asked, format: 'openai' }), list);
-                result = modelListVerdict(list.length);
-                toast('success', result.text, 7000);
-            }
-        } catch (err) {
-            if (checkKey(s) !== key) return stale(btn);
-            result = { code: 'unreachable', text: tr(`Не отвечает: {0}`, err.message) };
-            toast('error', result.text, 6000);
-        }
-        lastCheck = { key, ...result };
-        btn.disabled = false;
-        renderSettings();
-    };
-    const step = nextStep(s, { check: currentCheck(s), drew: s.drewOnce === true });
-    const copyStarter = async () => {
-        const text = starterInstruction(s.apiType);
-        if (await copyText(text)) toast('success', tr('Пример скопирован: вставьте его в свой пресет чата.'), 4000);
-        else await askText(tr('Скопируйте этот текст и вставьте в свой пресет чата:'), text, { rows: 8 });
-    };
+    const warn = connectionWarning(s);
 
     const drawConn = (s.apiType === 'gemini' || s.apiType === 'openai') && keyOk ? { endpoint: String(s.endpoint || '').trim(), apiKey: String(s.apiKey || '').trim(), format: s.apiType } : null;
     const body = [
@@ -212,9 +217,9 @@ function connectionCard(s, rows) {
         rows.connModel ? row(tr('Модель'), ...modelSelect({ value: s.model, connection: drawConn?.endpoint && drawConn?.apiKey ? drawConn : null, onpick: (v) => set('model', v) })) : null,
         rows.tokenHint ? h('p', { class: 'sbi-hint' }, tr('Адрес и ключ не нужны: токен берётся из таверны.')) : null,
         !isKnownApiType(s.apiType) ? h('p', { class: 'sbi-hint warn' }, tr('Этот способ рисования сюда пока не перенесён. Выберите другой.')) : null,
-        h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: check }, tr('Проверить')),
-        s.drewOnce === true ? null : h('p', { class: `sbi-hint sbi-step${step?.tone === 'warn' ? ' warn' : ''}`, hidden: !step }, step?.text || ''),
-        s.drewOnce === true ? null : h('button', { type: 'button', class: 'menu_button sbi-btn full sbi-starter', hidden: !step?.starter, onclick: copyStarter }, tr('Скопировать пример инструкции')),
+        h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: runCheck }, tr('Проверить')),
+        // Only what is wrong is said here; the way to a first picture is the helper's, on top of the panel.
+        s.drewOnce === true ? null : h('p', { class: 'sbi-hint sbi-step warn', hidden: !warn }, warn?.text || ''),
     ];
     return card('conn', tr('Подключение'), connectionSummary(s), body, openCards);
 }
@@ -402,9 +407,24 @@ export function renderSettings() {
         switchRow(tr('Включено'), s.enabled !== false, (v) => set('enabled', v)),
         switchRow(tr('Гардероб'), s.wardrobe.wardrobeEnabled !== false, setWardrobe),
         switchRow('ExtBlocks', s.externalBlocks === true, (v) => set('externalBlocks', v)));
-    root.replaceChildren(...[top,
+    // The helper's buttons do what the panel's own controls do.
+    const helper = {
+        check: () => currentCheck(s),
+        runCheck,
+        rerender: renderSettings,
+        setExtBlocks: (v) => set('externalBlocks', v),
+        setDescriber: (id) => { s.wardrobe.describeProfileId = id; save(); renderSettings(); },
+        openConnection: () => {
+            openCards.add('conn'); openCards.persist?.();
+            renderSettings();
+            const conn = root.querySelector('details[data-card="conn"]');
+            conn?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            conn?.querySelector('select, input')?.focus({ preventScroll: true });
+        },
+    };
+    root.replaceChildren(...[helperBox(s, helper), top,
         slayIsRunning() ? h('p', { class: 'sbi-hint warn' }, tr('SLAY Images тоже включён, поэтому картинки сейчас рисует он. Оставьте включённым что-то одно.')) : null,
-        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow()].filter(Boolean));
+        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), helperAgain(s, helper)].filter(Boolean));
     if (focusIndex >= 0) root.querySelectorAll(FOCUSABLE)[focusIndex]?.focus({ preventScroll: true });
 }
 
