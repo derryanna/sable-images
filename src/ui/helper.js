@@ -8,6 +8,8 @@ import { starterInstruction } from '../core/check.js';
 import { save, toast, askText, chatProfileId, trackersProfileId } from '../st/host.js';
 import { copyText } from '../st/files.js';
 import { tavernProfiles } from '../engine/wardrobe-run.js';
+import { blockFiles } from '../core/library.js';
+import { blockRow, openLibrary } from './library-window.js';
 
 // The step lives in memory: a reload starts from the first one, as the hints of Sable Trackers do.
 let step = 0;
@@ -40,6 +42,8 @@ function presetStep(s, api) {
         h('label', { class: 'checkbox_label sbi-check' },
             h('input', { type: 'checkbox', checked: s.externalBlocks === true, dataset: { helper: 'extblocks' }, onchange: (e) => api.setExtBlocks(e.target.checked) }),
             h('span', {}, tr('У меня ExtBlocks'))),
+        h('p', {}, tr('Или пусть инструкцию пишет отдельный блок, а пресет останется как есть:')),
+        blockRow(blockFiles()[0], { how: () => openLibrary('ext'), rerender: () => api.rerender() }),
     ];
 }
 

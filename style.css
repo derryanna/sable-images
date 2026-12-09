@@ -319,3 +319,22 @@
 .sbi .sbi-helper-count { color: var(--sbi-dim); font-variant-numeric: tabular-nums; }
 .sbi-where { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); gap: 6px 8px; align-items: baseline; }
 .sbi .sbi-helpbtn { font-weight: 700; }
+
+/* ── The mini library: a list of short pages, a page, the ready block files, «Почему?» on a failed picture ── */
+.sbi .sbi-linkbtn { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--sbi-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.sbi-lib-list { display: flex; flex-direction: column; gap: 6px; }
+.sbi .sbi-lib-row { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; text-align: left; }
+.sbi .sbi-lib-row > span { flex: 1 1 0; min-width: 0; }
+.sbi-lib-page { overflow-wrap: anywhere; line-height: 1.4; }
+.sbi-lib-page > * + * { margin-top: 8px; }
+.sbi-lib-title { font-weight: 700; font-size: 1.05em; }
+.sbi .sbi-lib-page p { margin: 8px 0 0; }
+.sbi .sbi-lib-page ol, .sbi .sbi-lib-page ul { margin: 8px 0 0; padding-left: 1.4em; }
+.sbi .sbi-lib-page li + li { margin-top: 6px; }
+.sbi .sbi-lib-page .sbi-lib-note { padding-left: 8px; border-left: 2px solid var(--sbi-accent); }
+.sbi .sbi-lib-page .sbi-lib-term.on { padding: 6px 8px; border: 1px solid var(--sbi-accent); border-radius: 8px; background: var(--sbi-field); }
+.sbi-blockfile { padding: 8px; border: 1px dashed var(--sbi-line); border-radius: 8px; }
+.sbi-blockfile-row { display: flex; align-items: center; gap: 8px; }
+.sbi-blockfile-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.sbi-blockfile-name small { display: block; color: var(--sbi-dim); }
+.sbi .sbi-blockfile .sbi-hint { padding-bottom: 0; opacity: 1; }

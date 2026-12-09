@@ -10,6 +10,8 @@ import {
 } from '../core/text-styles.js';
 import { windowHelp } from '../core/helper.js';
 import { tr } from '../core/i18n.js';
+import { openLibrary } from './library-window.js';
+import { windowPage } from '../core/library.js';
 
 const WINDOW_ID = 'sable_images_picker';
 
@@ -139,7 +141,7 @@ export function openStyleTextPicker(onchange = () => {}) {
     };
 
     return openWindow({
-        id: WINDOW_ID, title: tr('Стиль'), build, help: windowHelp('textstyles'),
+        id: WINDOW_ID, title: tr('Стиль'), build, help: windowHelp('textstyles'), helpMore: () => openLibrary(windowPage('textstyles')),
         actions: [{ icon: 'fa-plus', label: tr('Добавить свой стиль'), onclick: (api) => { shown = null; editing = { id: null, name: '', value: '' }; api.rerender(); } }],
     });
 }

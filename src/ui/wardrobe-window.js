@@ -17,6 +17,8 @@ import { shareItemPng, readOutfitFile, cardInFile } from './wardrobe-share.js';
 import { openDrawWindow } from './draw-window.js';
 import { windowHelp } from '../core/helper.js';
 import { tr } from '../core/i18n.js';
+import { openLibrary } from './library-window.js';
+import { windowPage } from '../core/library.js';
 
 const WAND_ID = 'sable_images_wand';
 // The figure of the open tab: 'bot', 'user', or an extra person of the open character ('npc:<id>').
@@ -449,7 +451,7 @@ export function openWardrobe(onchange = null) {
     fresh = null;
     // Portraits sit one tap away: the window opens over this one and closing it comes back here.
     const actions = [{ icon: 'fa-user', label: tr('Портреты'), onclick: () => openCharacters() }];
-    return openWindow({ id: 'sable_images_wardrobe', title: tr('Гардероб'), build, menu: windowMenu, actions, help: windowHelp('wardrobe') });
+    return openWindow({ id: 'sable_images_wardrobe', title: tr('Гардероб'), build, menu: windowMenu, actions, help: windowHelp('wardrobe'), helpMore: () => openLibrary(windowPage('wardrobe')) });
 }
 
 export function setWardrobeListener(fn) { afterChange = fn; }

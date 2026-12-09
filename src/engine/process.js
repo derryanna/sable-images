@@ -10,6 +10,8 @@ import { generateForTag, sceneNow } from './generate.js';
 import { h } from '../ui/dom.js';
 import { cat } from '../ui/cat.js';
 import { tr } from '../core/i18n.js';
+import { failurePage } from '../core/library.js';
+import { openLibrary } from '../ui/library-window.js';
 
 const COOLDOWN_MS = 5000;
 const processing = new Set();
@@ -40,24 +42,27 @@ function loadingPlaceholder(over = false) {
 
 const againButton = (target) => h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: (e) => { e.preventDefault(); e.stopPropagation(); redrawPicture(target()); } }, tr('Ещё раз'));
 
+/** «Почему?»: the library page for this failure, opened at its own place. */
+const whyButton = (code) => h('button', { type: 'button', class: 'sbi-linkbtn sbi-why', onclick: (e) => { e.preventDefault(); e.stopPropagation(); const to = failurePage(code); openLibrary(to.page, to.anchor); } }, tr('Почему?'));
+
 /**
  * The card in place of a picture that did not come out: what to do next in words that wrap on a phone, the service's
  * own reason under it when there is one (this session only), and «Ещё раз», the picture's own redraw button.
  */
-function errorPlaceholder(advice, detail, instruction) {
+function errorPlaceholder(advice, detail, instruction, code = '') {
     const el = h('div', { class: 'sbi sbi-ph sbi-ph-error', role: 'alert' }, cat('oops'),
-        h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice), detail ? h('div', { class: 'sbi-ph-detail' }, String(detail).slice(0, 180)) : null),
+        h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice, ' ', whyButton(code)), detail ? h('div', { class: 'sbi-ph-detail' }, String(detail).slice(0, 180)) : null),
         againButton(() => el));
     if (instruction) el.setAttribute('data-iig-instruction', instruction);
     return el;
 }
 
 /** A redraw failed and the old picture stayed: a line under it says why, with «Ещё раз». Gone on the next try. */
-function failNote(wrap, advice) {
+function failNote(wrap, advice, code = '') {
     clearNote(wrap);
     const cap = captionsOf(wrap).pop() || null;
     const note = h('div', { class: 'sbi sbi-ph sbi-ph-error sbi-note', role: 'alert' }, cat('oops'),
-        h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice)),
+        h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice, ' ', whyButton(code))),
         againButton(() => wrap.querySelector('[data-iig-instruction]')),
         h('button', { type: 'button', class: 'menu_button sbi-btn icon', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: (e) => { e.preventDefault(); e.stopPropagation(); note.remove(); } }, '✕'));
     (cap || wrap).after(note);
@@ -213,7 +218,7 @@ async function drawTag(job, tag, slot, index) {
             // A redraw that failed keeps the picture that was there; a line under it says what to do.
             slot.remove();
             slot._host.classList.remove('sbi-drawing');
-            if (slot._host.isConnected) failNote(slot._host, failureAdvice(code));
+            if (slot._host.isConnected) failNote(slot._host, failureAdvice(code), code);
         } else if (slot._old) {
             if (slot.isConnected) { const parent = slot.parentElement; slot.replaceWith(slot._old); addPictureButtons(parent); }
         } else {
@@ -222,7 +227,7 @@ async function drawTag(job, tag, slot, index) {
             if (!isLiveImagePath(oldPath)) {
                 replaceTagInMessageSource(message, tag, markFailed(markup, code), { swipeId });
             }
-            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(failureAdvice(code), error.message, decodeAttributeEntities(instructionAttribute(markup))));
+            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(failureAdvice(code), error.message, decodeAttributeEntities(instructionAttribute(markup)), code));
         }
         toast('error', error.message, 6000);
         return false;
@@ -388,7 +393,7 @@ export function addPictureButtons(root = document.getElementById('chat'), { reco
             const id = messageIdOf(img);
             if (ours && !isBusy(id)) {
                 const advice = state === 'error' ? failureAdvice(knownFailureCode(img.getAttribute('data-iig-error'))) : tr('Рисование прервалось. Нажмите «Ещё раз».');
-                bareSpot(img.closest('.sbi-imgwrap') || img).replaceWith(errorPlaceholder(advice, '', img.getAttribute('data-iig-instruction') || ''));
+                bareSpot(img.closest('.sbi-imgwrap') || img).replaceWith(errorPlaceholder(advice, '', img.getAttribute('data-iig-instruction') || '', state === 'error' ? (knownFailureCode(img.getAttribute('data-iig-error')) || 'unknown') : ''));
                 continue;
             }
         }

@@ -13,6 +13,8 @@ import { appearanceFromCard, describeProblem, describeProfileName } from '../eng
 import * as nl from '../../nai-library.js';
 import { windowHelp } from '../core/helper.js';
 import { tr } from '../core/i18n.js';
+import { openLibrary } from './library-window.js';
+import { windowPage } from '../core/library.js';
 
 /** The name of the style the pictures are drawn in now; '' when there is none to speak of. */
 function currentStyleName(s) {
@@ -123,7 +125,7 @@ export function openDrawWindow({ kind, category = 'full', owner = '', card = nul
         }
 
         const win = openWindow({
-            id: 'sable_images_draw', title: face ? tr('Нарисовать лицо') : tr('Нарисовать вещь'), help: windowHelp('draw'),
+            id: 'sable_images_draw', title: face ? tr('Нарисовать лицо') : tr('Нарисовать вещь'), help: windowHelp('draw'), helpMore: () => openLibrary(windowPage('draw')),
             // The same «take it» in the title row, shown once there is a try: the button under the form scrolls away with the picture.
             actions: [{ icon: 'fa-check', label: tr('Взять картинку'), onclick: (api) => { if (busy || picked < 0) return; taken = true; api.close(); } }],
             build: (body) => {

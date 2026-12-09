@@ -21,6 +21,8 @@ import { openViewer } from './viewer.js';
 import { openDrawWindow } from './draw-window.js';
 import { windowHelp } from '../core/helper.js';
 import { tr } from '../core/i18n.js';
+import { openLibrary } from './library-window.js';
+import { windowPage } from '../core/library.js';
 
 let afterChange = () => {};
 
@@ -260,7 +262,7 @@ function build(body, api) {
 export function openCharacters(onchange = null) {
     if (onchange) afterChange = onchange;
     return openWindow({
-        id: 'sable_images_characters', title: tr('Портреты'), build, help: windowHelp('portraits'),
+        id: 'sable_images_characters', title: tr('Портреты'), build, help: windowHelp('portraits'), helpMore: () => openLibrary(windowPage('portraits')),
         actions: [{ icon: 'fa-users', label: tr('Сохранённые облики'), onclick: () => openLooks() }],
         onclose: () => {
             // Rows that lost both name and picture are dropped when the window closes.

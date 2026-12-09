@@ -8,6 +8,7 @@ import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, ke
 import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, vibesLabel, refsLabel, SAMPLER_NAMES } from '../core/summaries.js';
 import { naiTokenVerdict, naisteraTokenVerdict, modelListVerdict, pluginLine, checkKey, nextStep } from '../core/check.js';
 import { helperBox, helperAgain, syncHelperStatus } from './helper.js';
+import { openLibrary } from './library-window.js';
 import { tryRowLabel } from '../core/style-pick.js';
 import { buildAuthHeaders } from '../core/requests.js';
 import { listProfiles, saveProfile, applyProfile, deleteProfile, defaultProfileName, textConnection } from '../core/profiles.js';
@@ -395,6 +396,10 @@ function dangerCard(s) {
     ], openCards);
 }
 
+/** «Библиотека»: short pages about the things people ask most. */
+const libraryRow = () => h('button', { type: 'button', class: 'menu_button sbi-btn full', dataset: { library: 'open' }, onclick: () => openLibrary() },
+    h('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }), ' ', tr('Библиотека: короткие ответы'));
+
 export function renderSettings() {
     if (!root) return;
     const s = getSettings();
@@ -424,7 +429,7 @@ export function renderSettings() {
     };
     root.replaceChildren(...[helperBox(s, helper), top,
         slayIsRunning() ? h('p', { class: 'sbi-hint warn' }, tr('SLAY Images тоже включён, поэтому картинки сейчас рисует он. Оставьте включённым что-то одно.')) : null,
-        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), helperAgain(s, helper)].filter(Boolean));
+        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), libraryRow(), helperAgain(s, helper)].filter(Boolean));
     if (focusIndex >= 0) root.querySelectorAll(FOCUSABLE)[focusIndex]?.focus({ preventScroll: true });
 }
 

@@ -85,19 +85,21 @@ export function persistedSet(key, initial = []) {
  * `menu` = () => [{ label, onclick }] for the ⋯ button in the title row.
  * `actions` = [{ icon, label, onclick }]: icon buttons in the title row, in front of ⋯.
  * `help` = a few lines about this window: a «?» in the title row shows them under it, a second tap hides them.
+ * `helpMore` = what «Подробнее…» in that box does (it opens the library page about this window).
  */
-export function openWindow({ id, title, build, menu = null, onclose = null, actions = null, help = null }) {
+export function openWindow({ id, title, build, menu = null, onclose = null, actions = null, help = null, helpMore = null }) {
     document.getElementById(id)?.remove();
     const body = h('div', { class: 'sbi-winbody' });
     const api = {
         close() { overlay.remove(); document.removeEventListener('keydown', onKey); onclose?.(); },
         rerender() { const top = body.scrollTop; body.replaceChildren(); build(body, api); body.scrollTop = top; },
     };
-    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.sbi-menu')) api.close(); };
+    // Escape closes the window on top only: a window opened over another one (the library over the wardrobe) leaves it be.
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.sbi-menu') && [...document.querySelectorAll('.sbi-overlay')].pop() === overlay) api.close(); };
     const head = h('div', { class: 'sbi-winhead' }, h('b', {}, title),
         (actions || []).filter(Boolean).map(a => h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': a.label, title: a.label, onclick: () => a.onclick(api) },
             h('i', { class: `fa-solid ${a.icon}`, 'aria-hidden': 'true' }))),
-        help?.length ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost sbi-helpbtn', 'aria-label': tr('Что здесь'), title: tr('Что здесь'), 'aria-expanded': 'false', onclick: (e) => toggleHelp(e.currentTarget, help) }, '?') : null,
+        help?.length ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost sbi-helpbtn', 'aria-label': tr('Что здесь'), title: tr('Что здесь'), 'aria-expanded': 'false', onclick: (e) => toggleHelp(e.currentTarget, help, helpMore) }, '?') : null,
         menu ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Ещё'), title: tr('Ещё'), onclick: (e) => openMenu(e.currentTarget, menu(api)) }, '⋯') : null,
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: () => api.close() }, '✕'));
     const overlay = h('div', { class: 'sbi sbi-overlay', id, onclick: (e) => { if (e.target === overlay) api.close(); } },
@@ -109,14 +111,16 @@ export function openWindow({ id, title, build, menu = null, onclose = null, acti
 }
 
 /** The box behind a window's «?»: the helper's face and a few fixed lines, between the title row and the body. */
-function toggleHelp(button, lines) {
+function toggleHelp(button, lines, more = null) {
     const win = button.closest('.sbi-win');
     const open = win.querySelector(':scope > .sbi-helpbox');
     button.setAttribute('aria-expanded', open ? 'false' : 'true');
     if (open) { open.remove(); return; }
     const box = h('div', { class: 'sbi-helpbox', role: 'note' }, cat('hello'),
         h('div', { class: 'sbi-helper-main' }, h('ul', {}, lines.map(line => h('li', {}, line))),
-            h('div', { class: 'sbi-helper-foot' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { box.remove(); button.setAttribute('aria-expanded', 'false'); button.focus(); } }, tr('Понятно')))));
+            h('div', { class: 'sbi-helper-foot' },
+                more ? h('button', { type: 'button', class: 'menu_button sbi-btn sbi-helpmore', onclick: () => more() }, tr('Подробнее…')) : null,
+                h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { box.remove(); button.setAttribute('aria-expanded', 'false'); button.focus(); } }, tr('Понятно')))));
     win.querySelector(':scope > .sbi-winhead').after(box);
 }
 

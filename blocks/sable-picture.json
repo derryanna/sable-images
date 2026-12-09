@@ -1,0 +1,53 @@
+{
+    "id": "f72f66a7-0ea0-42a2-b9dc-973845467bac",
+    "name": "sable_picture",
+    "block_type": "generated",
+    "disabled": true,
+    "user_message": false,
+    "char_message": true,
+    "template": "<sable_picture>\n...\n</sable_picture>\n",
+    "prompt": "Write the instruction for ONE picture of the latest moment of the roleplay. Return only the \"sable_picture\" block shown below, nothing before or after it.\n\nWHAT TO DESCRIBE\nFill \"prompt\" with short English phrases separated by commas, in this order:\n1. Who is in the picture: every visible person by name, then sex, hair, eyes and what they wear right now. Take the looks from the profiles; take the clothes and their current state from the chat.\n2. What each person is doing: pose, hands, expression, where they look.\n3. Where they are, the time of day and the light.\n\nRULES\n- One moment only: the one the last reply ends on. Describe only what can be seen.\n- Keep it under 80 words. No story, no thoughts, no dialogue.\n- \"style\" is the art style in a few words.\n- \"aspect_ratio\" is 2:3 for a standing person or a portrait, 3:2 for a wide scene, 1:1 otherwise.\n- No apostrophes, quotation marks, angle brackets, ampersands or line breaks inside the fields. Write \"Mira hand\", not a possessive form.\n\nUse this template and replace only the text in square brackets:\n<sable_picture>\n<img data-iig-instruction='{\"style\":\"[style]\",\"prompt\":\"[the picture]\",\"aspect_ratio\":\"2:3\"}' src=\"[IMG:GEN]\">\n</sable_picture>\n",
+    "generation_pause": false,
+    "period": 1,
+    "keyword": "",
+    "keyword_is_regex": false,
+    "hide_display": false,
+    "inject_block": false,
+    "injection_role": 1,
+    "injection_position": 1,
+    "injection_depth": 4,
+    "generation_order": "before",
+    "background": true,
+    "context": [
+        {
+            "id": "c1a888c3-49c8-4f5b-a82e-73b91594109b",
+            "name": "chat",
+            "role": "user",
+            "type": "last_messages",
+            "disabled": false,
+            "messages_count": 2,
+            "messages_offset": 0,
+            "messages_separator": "double_newline",
+            "user_prefix": "",
+            "user_suffix": "",
+            "char_prefix": "",
+            "char_suffix": ""
+        },
+        {
+            "id": "27bf5391-68d3-44ec-b1c3-5bce8699a036",
+            "name": "{{user}}",
+            "role": "user",
+            "type": "text",
+            "disabled": false,
+            "text": "Appearance and profile of {{user}}. Use it for the looks when {{user}} is in the picture.\n{{persona}}"
+        },
+        {
+            "id": "756b6459-3610-44e4-9c17-d8457d05c777",
+            "name": "{{char}}",
+            "role": "user",
+            "type": "text",
+            "disabled": false,
+            "text": "Appearance and profile of {{char}}. Use it for the looks of every person in the picture.\n{{description}}"
+        }
+    ]
+}

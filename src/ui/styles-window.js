@@ -9,6 +9,8 @@ import { loadNaiGallery } from '../st/catalogues.js';
 import { stylesStartTab, splitByFamily, galleryFor, inLibrary, tryBarText, otherFamilyNote, otherFamily, FAMILY_NAMES } from '../core/style-pick.js';
 import { windowHelp } from '../core/helper.js';
 import { tr, trData } from '../core/i18n.js';
+import { openLibrary } from './library-window.js';
+import { windowPage } from '../core/library.js';
 
 // The kinds the styles gallery uses today, named here so the English table knows them (the gallery sends them in Russian).
 export const GALLERY_KIND_LINES = () => [tr('Аниме'), tr('Манхва'), tr('Семи-риал'), tr('Арт'), tr('Пастель'), tr('Мульт'), tr('Глянец'), tr('Тёмный'), tr('Линия'), tr('Ретро')];
@@ -235,5 +237,5 @@ export function openEntryPicker(kind, onchange = () => {}) {
         return items.filter(Boolean).map(it => ({ ...it, label: [h('i', { class: `fa-solid fa-fw ${it.icon} sbi-mi`, 'aria-hidden': 'true' }), it.label] }));
     };
 
-    return openWindow({ id: WINDOW_ID, title: KIND[kind].title, build, menu, actions, help: windowHelp(kind) });
+    return openWindow({ id: WINDOW_ID, title: KIND[kind].title, build, menu, actions, help: windowHelp(kind), helpMore: () => openLibrary(windowPage(kind)) });
 }
