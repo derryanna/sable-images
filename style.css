@@ -89,7 +89,7 @@
 .sbi-crop-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .sbi-crop-size { margin-right: auto; opacity: .7; }
 
-.sbi-menu { position: fixed; z-index: 9995; min-width: 180px; max-width: calc(100vw - 16px); padding: 4px; border: 1px solid var(--sbi-line); border-radius: 10px; background: var(--sbi-tint); backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px)); box-shadow: 0 6px 18px color-mix(in srgb, var(--sbi-tint) 70%, transparent); }
+.sbi-menu { position: fixed; z-index: 9995; min-width: 180px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 4px; border: 1px solid var(--sbi-line); border-radius: 10px; background: var(--sbi-tint); backdrop-filter: blur(var(--SmartThemeBlurStrength, 10px)); box-shadow: 0 6px 18px color-mix(in srgb, var(--sbi-tint) 70%, transparent); }
 .sbi .sbi-menu button, .sbi-menu button { display: block; width: 100%; min-height: var(--sbi-h); padding: 0 10px; margin: 0; border: 0; border-radius: 6px; background: none; color: var(--sbi-text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sbi-menu button:hover, .sbi-menu button:focus-visible { background: var(--sbi-field); outline: none; }
 .sbi-menu button.danger { color: var(--sbi-warn); }
@@ -100,6 +100,18 @@
 .sbi-worn { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: var(--sbi-h); padding: 4px 8px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); }
 .sbi-worn .sbi-k { margin-right: 2px; }
 .sbi .sbi-search { margin: 6px 0; }
+.sbi-worn .sbi-undo { margin: 0 0 0 auto; width: auto; flex: none; }
+.sbi .sbi-back { display: block; width: 100%; height: auto; min-height: var(--sbi-h); margin: 6px 0 0; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.3; padding-block: 4px; }
+.sbi-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 8px; border: 1px solid var(--sbi-accent); border-radius: 8px; background: var(--sbi-field); }
+.sbi-fresh img { flex: none; width: 42px; height: 56px; object-fit: cover; border-radius: 6px; }
+.sbi-fresh-t { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.sbi-fresh-b { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sbi-fresh-b .sbi-btn { margin: 0; width: auto; }
+.sbi-fresh-b .sbi-btn:last-child { margin-left: auto; }
+.sbi .sbi-chip.sbi-tagchip, .sbi .sbi-chip.sbi-owntag { border-style: dashed; opacity: 1; }
+.sbi .sbi-chip.sbi-tagchip.on { border-style: solid; }
+.sbi-tagchip i { margin-right: 4px; }
+.sbi-item .sbi-tg { display: block; min-height: 1.4em; padding: 0 6px 3px; font-size: .85em; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sbi-sent { padding: 6px 8px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); overflow-wrap: anywhere; }
 .sbi-sent .sbi-k { opacity: .7; margin-bottom: 2px; }
 .sbi-tag { padding: 1px 8px; border-radius: 10px; border: 1px solid var(--sbi-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

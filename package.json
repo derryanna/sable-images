@@ -1,6 +1,6 @@
 {
   "name": "sable-images",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "Sable Images: inline pictures, wardrobe and character portraits for SillyTavern.",

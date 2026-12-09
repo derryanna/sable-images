@@ -1,4 +1,5 @@
 import { tr } from './i18n.js';
+import { tagsOf } from './wardrobe-tags.js';
 // Wardrobe model: global items, one active outfit per character. Pure.
 // The stored shape is the one SLAY Images used, so an imported wardrobe needs no conversion.
 
@@ -88,9 +89,11 @@ export function toggleItem(w, charName, who, id, now = Date.now()) {
         return 'off';
     }
     if (cat === 'full') {
+        putAside(co, who, 'parts');
         co[modeKey] = 'full';
         for (const p of PARTS) co[who][p] = null;
     } else if (PARTS.includes(cat)) {
+        putAside(co, who, 'full');
         co[modeKey] = 'parts';
         co[who].full = null;
     }
@@ -98,6 +101,82 @@ export function toggleItem(w, charName, who, id, now = Date.now()) {
     item.lastWornAt = now;
     item[who === 'bot' ? 'lastWornAtBot' : 'lastWornAtUser'] = now;
     return 'on';
+}
+
+// ── what a full outfit pushed off (or the other way round), and undo ──
+// A full outfit and separate top / bottom / shoes exclude each other. The pieces a tap pushes off are kept
+// aside in `co.aside[who] = { mode, slots }`, so one button brings them back. They are not worn while aside.
+
+const MODE_SLOTS = { full: ['full'], parts: PARTS };
+
+/** Before leaving a mode by a tap: remember its pieces. With none to remember, an aside of the mode being entered is dropped. */
+function putAside(co, who, mode) {
+    const slots = {};
+    for (const cat of MODE_SLOTS[mode]) if (co[who][cat]) slots[cat] = co[who][cat];
+    if (!co.aside || typeof co.aside !== 'object') co.aside = {};
+    if (Object.keys(slots).length) co.aside[who] = { mode, slots };
+    else if (co.aside[who]?.mode !== mode) delete co.aside[who];
+}
+
+/** May this item sit in this slot of this figure: it exists, is of that section and is theirs or shared. */
+function fitsSlot(w, charName, who, cat, id) {
+    const item = id ? findItem(w, id) : null;
+    return item && (item.category || 'full') === cat && fitsOwner(item, who, charName) ? item : null;
+}
+
+/**
+ * What can be brought back for a figure: { mode: 'full' | 'parts', items } or null.
+ * Only pieces that still exist, are still of that section and still fit the figure.
+ */
+export function asideItems(w, charName, who) {
+    const co = charOutfit(w, charName);
+    const a = co?.aside?.[who];
+    if (!a || !MODE_SLOTS[a.mode] || a.mode === modeFor(co, who)) return null;
+    const items = MODE_SLOTS[a.mode].map(cat => fitsSlot(w, charName, who, cat, a.slots?.[cat])).filter(Boolean);
+    return items.length ? { mode: a.mode, items } : null;
+}
+
+/** Put the pieces kept aside back on; what they push off goes aside in their place. Returns the items, or null. */
+export function bringBack(w, charName, who) {
+    const back = asideItems(w, charName, who);
+    if (!back) return null;
+    const co = charOutfit(w, charName);
+    const leaving = modeFor(co, who);
+    delete co.aside[who];
+    putAside(co, who, leaving);
+    for (const cat of MODE_SLOTS[leaving]) co[who][cat] = null;
+    co[who === 'bot' ? 'botMode' : 'userMode'] = back.mode;
+    for (const cat of MODE_SLOTS[back.mode]) co[who][cat] = null;
+    for (const item of back.items) co[who][item.category || 'full'] = item.id;
+    return back.items;
+}
+
+/** A figure's outfit as it is now, to go back to: taken before a change. null without a character. */
+export function outfitSnapshot(w, charName, who) {
+    const co = charOutfit(w, charName);
+    if (!co || !WHO.includes(who)) return null;
+    return { charName, who, mode: modeFor(co, who), slots: { ...co[who] }, aside: co.aside?.[who] ? { mode: co.aside[who].mode, slots: { ...co.aside[who].slots } } : null };
+}
+
+/** Is the figure's outfit different from a snapshot (was the change a change at all). */
+export function outfitChanged(w, snap) {
+    const now = snap ? outfitSnapshot(w, snap.charName, snap.who) : null;
+    return !!now && (now.mode !== snap.mode || CAT_KEYS.some(cat => (now.slots[cat] || null) !== (snap.slots[cat] || null)));
+}
+
+/**
+ * Go back to a snapshot. An item deleted, moved to another section or given to someone else in the meantime
+ * is not put back. Returns false when there is nothing to go back to.
+ */
+export function restoreSnapshot(w, snap) {
+    const co = snap ? charOutfit(w, snap.charName) : null;
+    if (!co || !WHO.includes(snap.who)) return false;
+    const who = snap.who;
+    co[who === 'bot' ? 'botMode' : 'userMode'] = snap.mode === 'parts' ? 'parts' : 'full';
+    for (const cat of CAT_KEYS) co[who][cat] = fitsSlot(w, snap.charName, who, cat, snap.slots?.[cat]) ? snap.slots[cat] : null;
+    if (!co.aside || typeof co.aside !== 'object') co.aside = {};
+    if (snap.aside) co.aside[who] = { mode: snap.aside.mode, slots: { ...snap.aside.slots } }; else delete co.aside[who];
+    return true;
 }
 
 /** "FULL: … ACCESSORIES: …" for the items a figure wears and that have a description. */
@@ -140,12 +219,13 @@ export function outfitPromptPrefix({ botDesc = '', userDesc = '', charInPrompt =
 }
 
 /** Grid contents for a category chip: 'all', a category key, or 'fav'. Favourites first, newest next. */
-export function filterItems(items, { category = 'all', showHidden = false, who = null, charName = '', query = '' } = {}) {
+export function filterItems(items, { category = 'all', showHidden = false, who = null, charName = '', query = '', tag = '' } = {}) {
     const q = String(query || '').trim().toLowerCase();
     return (items || [])
         .filter(o => o && (showHidden || !o.hidden))
         .filter(o => !who || fitsOwner(o, who, charName))
         .filter(o => !q || String(o.name || '').toLowerCase().includes(q))
+        .filter(o => !tag || tagsOf(o).includes(tag))
         .filter(o => category === 'all' ? true : category === 'fav' ? !!o.favourite : (o.category || 'full') === category)
         .sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || (b.addedAt || 0) - (a.addedAt || 0));
 }
@@ -167,8 +247,8 @@ export function hiddenCount(items) {
     return (items || []).filter(o => o?.hidden).length;
 }
 
-export function addItem(w, { name, category = 'full', imagePath = '', description = '' }, now = Date.now()) {
-    const item = { id: uid(), name: String(name || '').trim() || tr('Без названия'), description, imagePath, base64: '', category: CAT_KEYS.includes(category) ? category : 'full', tags: [], addedAt: now };
+export function addItem(w, { name, category = 'full', imagePath = '', description = '', tags = [] }, now = Date.now()) {
+    const item = { id: uid(), name: String(name || '').trim() || tr('Без названия'), description, imagePath, base64: '', category: CAT_KEYS.includes(category) ? category : 'full', tags: tagsOf({ tags }), addedAt: now };
     w.items.push(item);
     return item;
 }
@@ -348,6 +428,12 @@ export function ownerChoices(item, { charName = '', userName = '' } = {}) {
 export function ownerLabel(item, { userName = '' } = {}) {
     const owner = ownerOf(item);
     return !owner ? tr('общая') : owner === USER_OWNER ? (userName || tr('я')) : owner;
+}
+
+/** Which figure a «wear» button outside the grid dresses: the item's owner, or the open tab for a shared thing. */
+export function wearerFor(item, tabWho) {
+    const owner = ownerOf(item);
+    return !owner ? (tabWho === 'user' ? 'user' : 'bot') : owner === USER_OWNER ? 'user' : 'bot';
 }
 
 /** Give an item to someone. It comes off every figure it no longer fits. */

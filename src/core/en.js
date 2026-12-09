@@ -387,7 +387,6 @@ export const EN = Object.freeze({
     'Файл не прочитался: выберите его ещё раз': 'The file could not be read: choose it again',
     'Название:': 'Name:',
     'Вещь добавлена без описания: профиль для описаний не выбран (настройки, «Гардероб»).': 'The item was added without a description: no profile for descriptions is chosen (settings, "Wardrobe").',
-    'Вещь добавлена. Чтобы надеть её, откройте чат с персонажем.': 'The item was added. Open a chat with a character to wear it.',
     'Не получилось добавить: {0}': 'Could not add: {0}',
     'в файле нет списка вещей': 'the file has no list of items',
     'Добавлено вещей: {0}{1}': 'Items added: {0}{1}',
@@ -512,4 +511,58 @@ export const EN = Object.freeze({
     'обликов': 'looks',
     'Облик: {0}': 'Look: {0}',
     'Облик для строки «{0}»': 'A look for the row "{0}"',
+
+    // src/core/wardrobe-tags.js
+    'Улица': 'Street',
+    'Дом': 'Home',
+    'Вечер': 'Evening',
+    'Сон': 'Sleep',
+    'Спорт': 'Sport',
+    'Пляж': 'Beach',
+    'Другое': 'Other',
+
+    // src/ui/wardrobe-item.js
+    'Описание из файла': 'Description from the file',
+    'Описание пришло в файле. Оно попадёт в заметку для модели чата: прочитайте и поправьте, если нужно.': 'The description came inside the file. It goes into the note for the chat model: read it and change it if needed.',
+    'Теги, если нужны (только для вас):': 'Tags, if you want any (only for you):',
+    'Заменить фото': 'Replace photo',
+    'Что оставить? Потяните за угол рамки; не трогайте, и картинка уйдёт целиком. Название, описание и теги вещи останутся.': 'What to keep? Pull a corner of the frame; leave it alone and the whole picture is used. The name, description and tags of the item stay.',
+    'Заменить': 'Replace',
+    'Не получилось заменить фото: {0}': 'Could not replace the photo: {0}',
+    'Описать «{0}» заново по новой картинке?': 'Describe "{0}" again from the new picture?',
+
+    // src/ui/wardrobe-share.js
+    'Файл сохранён. Пересылайте его как файл: мессенджер, отправляя «как фото», вырежет описание.': 'File saved. Send it as a file: a messenger that sends it "as a photo" cuts the description out.',
+    'Не получилось сохранить файл: {0}': 'Could not save the file: {0}',
+
+    // src/ui/wardrobe-tags.js
+    'Название своего тега:': 'A name for your tag:',
+    '＋ свой тег': '＋ own tag',
+    'Теги · {0}': 'Tags · {0}',
+    'Тап ставит тег или снимает его. У вещи их может быть несколько или ни одного.': 'A tap puts a tag on or takes it off. An item can have several, or none.',
+    'Теги только для вас: в описание и в модель они не попадают.': 'Tags are only for you: they are not part of the description and never reach a model.',
+    'Готово': 'Done',
+    'Убрать тег: {0}': 'Take the tag off: {0}',
+    'Выбрать тег': 'Choose a tag',
+    'Тегов пока нет. Дайте вещи тег: ⋯ → «Теги».': 'No tags yet. Give an item a tag: ⋯ → "Tags".',
+    'Тег': 'Tag',
+
+    // src/ui/wardrobe-window.js, release 4
+    'В этой картинке нет данных вещи. Если она пришла через галерею или мессенджер «как фото», данные вырезаны: пересылайте PNG как файл. Обычную картинку добавляет «＋ Добавить».': 'This picture carries no item details. If it came through a gallery or a messenger "as a photo", the details were cut out: send the PNG as a file. An ordinary picture is added with "＋ Add".',
+    'Теги: {0}': 'Tags: {0}',
+    'Добавить фото': 'Add a photo',
+    'Поделиться: PNG с описанием': 'Share: PNG with the description',
+    'чья: {0}': 'whose: {0}',
+    'описание пишется…': 'description is being written…',
+    'описание есть': 'has a description',
+    'описания нет': 'no description',
+    'Добавлено: {0}': 'Added: {0}',
+    'Надеть: {0}': 'Wear: {0}',
+    'Чтобы надеть, откройте чат с персонажем.': 'To wear it, open a chat with a character.',
+    'Добавить описание': 'Add a description',
+    'Убрать строку о новой вещи': 'Dismiss the line about the new item',
+    'Вернуть наряд, каким он был до последней перемены': 'Put the outfit back as it was before the last change',
+    'Вернуть раздельное: {0}': 'Back to separates: {0}',
+    'Вернуть комплект: {0}': 'Back to the full outfit: {0}',
+    'С тегом «{0}» здесь ничего нет.': 'Nothing here with the tag "{0}".',
 });

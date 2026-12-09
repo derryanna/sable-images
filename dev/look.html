@@ -67,7 +67,7 @@ const sable = fresh ? undefined : {
     ],
     recentRefs: q.get('looks') === '0' ? [] : [{ path: '/mock/saved-901.png', lastUsed: 2 }, { path: '/mock/gone.png', lastUsed: 1 }],
     wardrobe: {
-        items: [item('a', 'Red dress', 'full', 0, { favourite: true }), item('b', 'Linen shirt', 'top', 40), item('c', 'Jeans', 'bottom', 210), item('d', 'Boots', 'shoes', 25), item('e', 'Silver chain', 'accessories', 180), item('f', 'Braid', 'hair', 280), item('g', 'Old coat', 'full', 100, { hidden: true })],
+        items: [item('a', 'Red dress', 'full', 0, { favourite: true, tags: q.get('tags') === '0' ? [] : ['evening'] }), item('b', 'Linen shirt', 'top', 40, { tags: q.get('tags') === '0' ? [] : ['home', 'street'] }), item('c', 'Jeans', 'bottom', 210, { tags: q.get('tags') === '0' ? [] : ['street'] }), item('d', 'Boots', 'shoes', 25), item('e', 'Silver chain', 'accessories', 180), item('f', 'Braid', 'hair', 280), item('g', 'Old coat', 'full', 100, { hidden: true })],
         activeOutfits: { Mira: { mode: 'full', botMode: 'full', userMode: 'parts', bot: { full: 'a', accessories: 'e' }, user: { top: 'b', bottom: 'c' } } },
     },
 };
