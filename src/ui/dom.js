@@ -82,8 +82,9 @@ export function persistedSet(key, initial = []) {
  * A window over the page: wardrobe, portraits, pickers. One per id.
  * build(body, api) fills it; api.close() closes it, api.rerender() runs build again.
  * `menu` = () => [{ label, onclick }] for the ⋯ button in the title row.
+ * `actions` = [{ icon, label, onclick }]: icon buttons in the title row, in front of ⋯.
  */
-export function openWindow({ id, title, build, menu = null, onclose = null }) {
+export function openWindow({ id, title, build, menu = null, onclose = null, actions = null }) {
     document.getElementById(id)?.remove();
     const body = h('div', { class: 'sbi-winbody' });
     const api = {
@@ -92,6 +93,8 @@ export function openWindow({ id, title, build, menu = null, onclose = null }) {
     };
     const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.sbi-menu')) api.close(); };
     const head = h('div', { class: 'sbi-winhead' }, h('b', {}, title),
+        (actions || []).filter(Boolean).map(a => h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': a.label, title: a.label, onclick: () => a.onclick(api) },
+            h('i', { class: `fa-solid ${a.icon}`, 'aria-hidden': 'true' }))),
         menu ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Ещё'), title: tr('Ещё'), onclick: (e) => openMenu(e.currentTarget, menu(api)) }, '⋯') : null,
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: () => api.close() }, '✕'));
     const overlay = h('div', { class: 'sbi sbi-overlay', id, onclick: (e) => { if (e.target === overlay) api.close(); } },

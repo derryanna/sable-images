@@ -1,6 +1,6 @@
 // The crop frame on a picture: drag it, pull its corners. The numbers live in ../core/crop.js.
 
-import { h } from './dom.js';
+import { h, openWindow } from './dom.js';
 import { WHOLE, moveBox, resizeBox, isWhole, cropRect } from '../core/crop.js';
 import { tr } from '../core/i18n.js';
 
@@ -56,4 +56,23 @@ export function cropStage(src) {
     paint();
 
     return { el, box: () => ({ ...box }) };
+}
+
+/**
+ * A small window with the frame over one picture. Resolves with the frame (shares of the picture)
+ * when the person presses the button, or null when the window is closed any other way.
+ */
+export function askCrop(dataUrl, { title, hint, button }) {
+    return new Promise((resolve) => {
+        let done = false;
+        const crop = cropStage(dataUrl);
+        openWindow({
+            id: 'sable_images_ask', title,
+            build: (body, api) => {
+                body.append(h('p', { class: 'sbi-hint' }, hint), crop.el,
+                    h('div', { class: 'sbi-actions' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { done = true; api.close(); } }, button)));
+            },
+            onclose: () => resolve(done ? crop.box() : null),
+        });
+    });
 }

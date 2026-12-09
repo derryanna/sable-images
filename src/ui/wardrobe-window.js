@@ -7,13 +7,16 @@ import * as W from '../core/wardrobe.js';
 import { WARDROBE_VIEWS } from '../core/settings.js';
 import { slayImagePaths } from '../core/migrate.js';
 import { describeOutfit, describeProblem, updateOutfitInjection } from '../engine/wardrobe-run.js';
-import { cropStage } from './crop.js';
+import { cropStage, askCrop } from './crop.js';
+import { openCharacters } from './characters-window.js';
 import { isWhole } from '../core/crop.js';
 import { tr } from '../core/i18n.js';
 
 const WAND_ID = 'sable_images_wand';
 let who = 'bot';
 let category = 'all';
+// What is typed into the search field; emptied each time the window opens.
+let query = '';
 let afterChange = () => {};
 
 const CHIPS = [{ value: 'all', label: tr('Всё') }, ...W.CAT_KEYS.map(k => ({ value: k, label: W.CATEGORIES[k] })), { value: 'fav', label: '★' }];
@@ -52,27 +55,33 @@ function askCategory(current = 'full') {
 }
 
 /**
- * One window for a new picture: which piece of it to keep, what it is and whose it is.
- * Resolves with { category, owner, box } (box = the frame in shares of the picture) or null when closed.
+ * One window for a new picture: which piece of it to keep, its name, what it is and whose it is.
+ * Resolves with { category, owner, box, name } (box = the frame in shares of the picture) or null when closed.
  */
-function askNewItem(currentCategory, dataUrl) {
+function askNewItem(currentCategory, dataUrl, fileStem = '') {
     return new Promise((resolve) => {
         let cat = currentCategory, owner = W.ownerForTab(who, charName()), done = false;
-        // Made once: the window is built again on every chip tap and the frame must stay where the person put it.
+        // Made once: the window is built again on every chip tap and the frame and the typed name must stay as the person left them.
         const crop = cropStage(dataUrl);
+        // Not focused by itself: on a phone the keyboard would cover the picture.
+        const name = h('input', { class: 'text_pole sbi-in', type: 'text', value: fileStem, 'aria-label': tr('Название'), autocomplete: 'off', maxLength: 80 });
         openWindow({
             id: 'sable_images_ask', title: tr('Новая вещь'),
+            // The same «save» in the title row: on a phone the button under the form is below the screen's edge.
+            actions: [{ icon: 'fa-check', label: tr('Сохранить'), onclick: (api) => { done = true; api.close(); } }],
             build: (body, api) => {
                 body.append(
                     h('p', { class: 'sbi-hint' }, tr('Что оставить? Потяните за угол рамки; не трогайте, и вещь уйдёт целиком.')),
                     crop.el,
+                    h('p', { class: 'sbi-hint' }, tr('Название:')),
+                    name,
                     h('p', { class: 'sbi-hint' }, tr('Что это?')),
                     h('div', { class: 'sbi-chips' }, W.CAT_KEYS.map(k => chip(W.CATEGORIES[k], k === cat, () => { cat = k; api.rerender(); }))),
                     h('p', { class: 'sbi-hint' }, tr('Чья?')),
                     h('div', { class: 'sbi-chips' }, W.ownerChoices({ owner }, { charName: charName(), userName: userName() }).map(c => chip(c.label, c.on, () => { owner = c.value; api.rerender(); }))),
-                    h('div', { class: 'sbi-actions' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { done = true; api.close(); } }, tr('Дальше'))));
+                    h('div', { class: 'sbi-actions' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { done = true; api.close(); } }, tr('Сохранить'))));
             },
-            onclose: () => resolve(done ? { category: cat, owner, box: crop.box() } : null),
+            onclose: () => resolve(done ? { category: cat, owner, box: crop.box(), name: name.value.trim() } : null),
         });
     });
 }
@@ -92,30 +101,14 @@ function askOwner(item) {
     });
 }
 
-/** The frame over a picture already in the wardrobe. Resolves with the box, or null when closed or nothing is cut. */
-function askCrop(dataUrl) {
-    return new Promise((resolve) => {
-        let done = false;
-        const crop = cropStage(dataUrl);
-        openWindow({
-            id: 'sable_images_ask', title: tr('Обрезать'),
-            build: (body, api) => {
-                body.append(h('p', { class: 'sbi-hint' }, tr('Потяните за угол рамки. В гардеробе останется только то, что внутри.')), crop.el,
-                    h('div', { class: 'sbi-actions' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { done = true; api.close(); } }, tr('Обрезать'))));
-            },
-            onclose: () => resolve(done && !isWhole(crop.box()) ? crop.box() : null),
-        });
-    });
-}
-
 /** Cut a wardrobe item's picture down to a piece of it: a new file takes the place of the old one. */
 async function cropItem(item, api) {
     const s = getSettings(), w = s.wardrobe;
     const before = await refBase64(item);
     if (!before) { toast('warning', tr('Картинка этой вещи не открылась')); return; }
     const dataUrl = `data:${W.pictureMimeOf(before) || 'image/png'};base64,${before}`;
-    const box = await askCrop(dataUrl);
-    if (!box) return;
+    const box = await askCrop(dataUrl, { title: tr('Обрезать'), hint: tr('Потяните за угол рамки. В гардеробе останется только то, что внутри.'), button: tr('Обрезать') });
+    if (!box || isWhole(box)) return;
     try {
         const base64 = await resizeToBase64(dataUrl, w.maxDimension || 512, 'image/png', undefined, box);
         const safe = (item.name || 'item').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40);
@@ -133,11 +126,16 @@ async function cropItem(item, api) {
     changed(); api.rerender(); toast('success', tr('Описание обновлено'), 2000);
 }
 
-/** Describe an item from its picture. Returns the model's suggested name ('' when none), or null when it failed. */
-async function describeItem(item, { silent = false } = {}) {
+/** The model's text for an item's picture, written nowhere: { text, name } or null when it failed. */
+async function draftDescription(item, { silent = false } = {}) {
     const base64 = await refBase64(item);
     if (!base64) { if (!silent) toast('warning', tr('Картинка этой вещи не открылась')); return null; }
-    const answer = await describeOutfit(base64, item.category);
+    return (await describeOutfit(base64, item.category)) || null;
+}
+
+/** Describe an item from its picture. Returns the model's suggested name ('' when none), or null when it failed. */
+async function describeItem(item, opts = {}) {
+    const answer = await draftDescription(item, opts);
     if (!answer) return null;
     item.description = answer.text;
     return answer.name || '';
@@ -168,12 +166,10 @@ async function addPicture(api) {
     let dataUrl;
     try { dataUrl = await blobToDataUrl(file); } catch { toast('error', tr('Файл не прочитался: выберите его ещё раз'), 6000); return; }
     const s = getSettings(), w = s.wardrobe;
-    const picked = await askNewItem(W.CAT_KEYS.includes(category) ? category : 'full', dataUrl);
-    if (!picked) return;
-    const cat = picked.category;
     const fileStem = file.name.replace(/\.[^.]+$/, '').slice(0, 40);
-    const name = await askText(tr('Название:'), fileStem);
-    if (name === null) return;
+    const picked = await askNewItem(W.CAT_KEYS.includes(category) ? category : 'full', dataUrl, fileStem);
+    if (!picked) return;
+    const cat = picked.category, name = picked.name;
     try {
         const base64 = await resizeToBase64(dataUrl, w.maxDimension || 512, 'image/png', undefined, picked.box);
         const safe = (name || 'item').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40);
@@ -232,11 +228,15 @@ function itemMenu(item, api) {
         },
         {
             label: tr('Описать заново по картинке'), onclick: async () => {
-                const suggested = await describeItem(item);
-                if (suggested === null) return;
+                const answer = await draftDescription(item);
+                if (!answer) return;
+                // The new text is shown first: it replaces the old one only when the person saves it.
+                const text = await askText(tr(`Новое описание «{0}». Можно поправить. «Отмена» оставит старое.`, item.name || tr('вещь')), answer.text, { rows: 5 });
+                if (text === null || !text.trim()) return;
+                item.description = text.trim();
                 changed(); api.rerender(); toast('success', tr('Описание обновлено'), 2000);
                 // The model's name is only offered: the person keeps the old one with «Отмена».
-                const offer = W.renameOffer(item, suggested);
+                const offer = W.renameOffer(item, answer.name || '');
                 if (!offer) return;
                 const picked = await askText(tr(`Новое название? «Отмена» оставит «{0}».`, item.name), offer);
                 if (picked === null || !picked.trim()) return;
@@ -301,9 +301,27 @@ function build(body, api) {
 
     body.append(h('div', { class: 'sbi-chips' }, CHIPS.map(c => chip(c.label, c.value === category, () => { category = c.value; api.rerender(); }, c.value === 'fav' ? { 'aria-label': tr('Избранное') } : {}))));
 
+    // Typing redraws only the list under the field, so the keyboard and the caret stay where they are.
+    const list = h('div', { class: 'sbi-wfound' });
+    body.append(h('input', {
+        class: 'text_pole sbi-in sbi-search', type: 'search', value: query, placeholder: tr('Поиск по названию'), 'aria-label': tr('Поиск по названию'), autocomplete: 'off',
+        oninput: (e) => { query = e.target.value; list.replaceChildren(); buildList(list, api, worn); },
+    }), list);
+    buildList(list, api, worn);
+}
+
+/** The items of the open tab under the search field, with the hint and the «goes to the model» box. */
+function buildList(body, api, worn) {
+    const s = getSettings(), w = s.wardrobe;
+    const cn = charName();
+    const find = (cat) => W.filterItems(w.items, { category: cat, showHidden: w.showHidden === true, who, charName: cn, query });
     // What is on now sits at the top of the list.
-    const items = W.wornFirst(W.filterItems(w.items, { category, showHidden: w.showHidden === true, who, charName: cn }), w, cn, who);
+    const items = W.wornFirst(find(category), w, cn, who);
     const view = WARDROBE_VIEWS.includes(w.view) ? w.view : 'big';
+    // Nothing under this chip, but the name is in another section: one tap looks everywhere.
+    const elsewhere = query.trim() && !items.length && category !== 'all' ? find('all').length : 0;
+    const nothing = query.trim() && !items.length ? h('p', { class: 'sbi-hint' }, tr(`«{0}»: ничего не нашлось.`, query.trim()),
+        elsewhere ? [' ', h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { category = 'all'; api.rerender(); } }, tr(`В других разделах: {0}`, elsewhere))] : null) : null;
     const wear = async (item) => {
         if (!cn) { toast('warning', tr('Сначала откройте чат с персонажем')); return; }
         const fig = who;
@@ -336,7 +354,7 @@ function build(body, api) {
                     h('span', { class: 'sbi-meta' }, W.CATEGORIES[item.category] || W.CATEGORIES.full),
                     more(item, 'menu_button sbi-btn icon'));
             })),
-        h('p', { class: 'sbi-hint' }, tr('Тап по строке = надеть или снять. ⋯ = описание, переименовать, скрыть, удалить.')), sentBox(w, cn, worn));
+        nothing, h('p', { class: 'sbi-hint' }, tr('Тап по строке = надеть или снять. ⋯ = описание, переименовать, скрыть, удалить.')), sentBox(w, cn, worn));
         return;
     }
 
@@ -356,7 +374,7 @@ function build(body, api) {
             h('span', { class: 'sbi-nm' }, item.name || tr('Без названия')));
             return tile;
         }));
-    body.append(grid, h('p', { class: 'sbi-hint' }, tr('Тап по картинке = надеть или снять. ⋯ = описание, переименовать, скрыть, удалить.')), sentBox(w, cn, worn));
+    body.append(grid, nothing, h('p', { class: 'sbi-hint' }, tr('Тап по картинке = надеть или снять. ⋯ = описание, переименовать, скрыть, удалить.')), sentBox(w, cn, worn));
 }
 
 function windowMenu(api) {
@@ -380,7 +398,10 @@ function windowMenu(api) {
 export function openWardrobe(onchange = null) {
     if (onchange) afterChange = onchange;
     if (getSettings().wardrobe.wardrobeEnabled === false) { toast('info', tr('Гардероб выключен: включите чип «Гардероб» в настройках')); return null; }
-    return openWindow({ id: 'sable_images_wardrobe', title: tr('Гардероб'), build, menu: windowMenu });
+    query = '';
+    // Portraits sit one tap away: the window opens over this one and closing it comes back here.
+    const actions = [{ icon: 'fa-user', label: tr('Портреты'), onclick: () => openCharacters() }];
+    return openWindow({ id: 'sable_images_wardrobe', title: tr('Гардероб'), build, menu: windowMenu, actions });
 }
 
 export function setWardrobeListener(fn) { afterChange = fn; }

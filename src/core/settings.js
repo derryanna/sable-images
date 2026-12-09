@@ -16,7 +16,8 @@ export const WARDROBE_DEFAULTS = Object.freeze({
     activeOutfits: {},
     wardrobeEnabled: true,
     maxDimension: 512,
-    showFloatingBtn: false,
+    // The shirt button in the chat bar: on for a fresh install; a stored choice is never replaced.
+    showFloatingBtn: true,
     showHidden: false,
     view: 'big',
     // What goes into a picture request: 'text' (description), 'photo', 'both' or 'none'.
@@ -28,6 +29,8 @@ export const WARDROBE_DEFAULTS = Object.freeze({
     describePromptStyle: 'detailed',
     // Describe a newly added picture right away (SLAY's «autoDescribe»); off = items come in without text.
     autoDescribe: true,
+    // Ask «describe now / wear as it is» before an item without a description goes on.
+    askUndescribed: true,
     // Own instructions for the describing model; '' = the built-in ones.
     describePromptOutfit: '',
     describePromptHair: '',

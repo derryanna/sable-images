@@ -254,6 +254,7 @@ function wardrobeCard(s) {
             ? tr('Одежду по картинке описывает модель этого профиля подключения таверны. Не выбран: вещи добавляются без описания.')
             : tr('В таверне пока нет профилей подключения: сохраните один в «Подключении API», и он появится здесь.')),
         switchRow(tr('Описывать новые вещи сразу'), w.autoDescribe !== false, (v) => setW('autoDescribe', v)),
+        switchRow(tr('Спрашивать про вещи без описания'), w.askUndescribed !== false, (v) => setW('askUndescribed', v)),
         switchRow(tr('Кнопка гардероба в чате'), w.showFloatingBtn === true, (v) => setW('showFloatingBtn', v)),
     ];
     return card('wardrobe', tr('Гардероб'), wardrobeSummary(w, chosen?.name || ''), body, openCards);

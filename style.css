@@ -99,6 +99,7 @@
 #sable_images_wand .sbi-badge { position: absolute; top: -2px; right: -4px; min-width: 1.5em; padding: 0 3px; border-radius: 1em; box-sizing: border-box; font: 600 9px/1.5em sans-serif; text-align: center; background: var(--SmartThemeQuoteColor, currentColor); color: var(--SmartThemeBlurTintColor, #000); pointer-events: none; }
 .sbi-worn { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: var(--sbi-h); padding: 4px 8px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); }
 .sbi-worn .sbi-k { margin-right: 2px; }
+.sbi .sbi-search { margin: 6px 0; }
 .sbi-sent { padding: 6px 8px; border: 1px solid var(--sbi-line); border-radius: 8px; background: var(--sbi-field); overflow-wrap: anywhere; }
 .sbi-sent .sbi-k { opacity: .7; margin-bottom: 2px; }
 .sbi-tag { padding: 1px 8px; border-radius: 10px; border: 1px solid var(--sbi-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

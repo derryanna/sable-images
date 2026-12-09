@@ -2,7 +2,10 @@
 
 import { h, openWindow, openMenu } from './dom.js';
 import { getSettings, save, toast, charName, userName } from '../st/host.js';
-import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, fileExists } from '../st/files.js';
+import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, fileExists, refBase64 } from '../st/files.js';
+import { askCrop } from './crop.js';
+import { isWhole } from '../core/crop.js';
+import { pictureMimeOf } from '../core/wardrobe.js';
 import { characterRefs, listedNpcs, addNpc, removeNpc } from '../core/refs.js';
 import { sha256Hex, knownRefPath, rememberRefPath, forgetRefPath } from '../core/portraits.js';
 import { hasPicture } from '../core/names.js';
@@ -16,27 +19,52 @@ function refSrc(ref) {
     return b ? `data:image/jpeg;base64,${b}` : '';
 }
 
+/** Shrink a picture (or the piece of it inside `box`) to portrait size and save it as a new file. Returns its path. */
+async function savePortrait(dataUrl, label, box = null) {
+    const base64 = await resizeToBase64(dataUrl, 768, 'image/jpeg', 0.85, box);
+    const safe = String(label || 'ref').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40) || 'ref';
+    return await uploadImage({ base64, format: 'jpeg', folder: 'iig_refs', filename: `iig_ref_${safe}_${Date.now()}` });
+}
+
+function setPortrait(ref, path, api) {
+    ref.imagePath = path;
+    ref.imageBase64 = '';
+    delete ref.imageData;
+    delete ref.fresh;
+    save(); afterChange(); api.rerender();
+}
+
 async function uploadPortrait(ref, label, api) {
     const file = await pickFile('image/*');
     if (!file) return;
     try {
+        // Read the bytes now: on Android the picked file can expire while the frame is open.
         const bytes = await file.arrayBuffer();
+        const dataUrl = await blobToDataUrl(new Blob([bytes], { type: file.type || 'image/png' }));
+        const box = await askCrop(dataUrl, { title: tr('Портрет'), hint: tr('Что оставить? Потяните за угол рамки; не трогайте, и портрет уйдёт целиком.'), button: tr('Взять фото') });
+        // Closed without the button: the slot stays as it was.
+        if (!box) return;
         const s = getSettings();
-        // The same picture picked again: reuse the file already saved for these bytes, while the server still has it.
-        const hash = await sha256Hex(bytes);
+        // The same whole picture picked again: reuse the file already saved for these bytes, while the server still has it.
+        // A cut piece is always its own file: the saved one is found by the bytes of the original, whatever was cut from it.
+        const hash = isWhole(box) ? await sha256Hex(bytes) : '';
         let path = knownRefPath(s.refHashMap, hash);
         if (path && !(await fileExists(path))) { forgetRefPath(s, hash); path = ''; }
-        if (!path) {
-            const base64 = await resizeToBase64(await blobToDataUrl(new Blob([bytes], { type: file.type || 'image/png' })), 768, 'image/jpeg', 0.85);
-            const safe = String(label || 'ref').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40) || 'ref';
-            path = await uploadImage({ base64, format: 'jpeg', folder: 'iig_refs', filename: `iig_ref_${safe}_${Date.now()}` });
-        }
+        if (!path) path = await savePortrait(dataUrl, label, hash ? null : box);
         rememberRefPath(s, hash, path);
-        ref.imagePath = path;
-        ref.imageBase64 = '';
-        delete ref.fresh;
-        save(); afterChange(); api.rerender();
+        setPortrait(ref, path, api);
     } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); }
+}
+
+/** Cut a portrait already in a slot: the piece becomes a new file for this slot only, the old file stays for whoever else uses it. */
+async function cropPortrait(ref, label, api) {
+    const before = await refBase64(ref);
+    if (!before) { toast('warning', tr('Этот портрет не открылся')); return; }
+    const dataUrl = `data:${pictureMimeOf(before) || 'image/jpeg'};base64,${before}`;
+    const box = await askCrop(dataUrl, { title: tr('Обрезать'), hint: tr('Потяните за угол рамки. В портрете останется только то, что внутри.'), button: tr('Обрезать') });
+    if (!box || isWhole(box)) return;
+    try { setPortrait(ref, await savePortrait(dataUrl, label, box), api); }
+    catch (e) { toast('error', tr(`Не получилось обрезать: {0}`, e.message), 6000); }
 }
 
 function personRow({ who, ref, placeholder, sendKey, onRemove, api }) {
@@ -45,6 +73,7 @@ function personRow({ who, ref, placeholder, sendKey, onRemove, api }) {
     const off = sendKey && s[sendKey] === false;
     const menu = [
         { label: src ? tr('Заменить портрет') : tr('Загрузить портрет'), onclick: () => uploadPortrait(ref, ref.name || who, api) },
+        src ? { label: tr('Обрезать'), onclick: () => cropPortrait(ref, ref.name || who, api) } : null,
         // The file stays on disk: other characters and saved looks may use the same picture.
         src ? { label: tr('Убрать портрет'), onclick: () => { ref.imagePath = ''; ref.imageBase64 = ''; delete ref.imageData; save(); afterChange(); api.rerender(); } } : null,
         sendKey && src ? { label: off ? tr('Отправлять портрет') : tr('Не отправлять портрет'), onclick: () => { s[sendKey] = off; save(); api.rerender(); } } : null,

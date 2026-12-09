@@ -140,10 +140,12 @@ export function outfitPromptPrefix({ botDesc = '', userDesc = '', charInPrompt =
 }
 
 /** Grid contents for a category chip: 'all', a category key, or 'fav'. Favourites first, newest next. */
-export function filterItems(items, { category = 'all', showHidden = false, who = null, charName = '' } = {}) {
+export function filterItems(items, { category = 'all', showHidden = false, who = null, charName = '', query = '' } = {}) {
+    const q = String(query || '').trim().toLowerCase();
     return (items || [])
         .filter(o => o && (showHidden || !o.hidden))
         .filter(o => !who || fitsOwner(o, who, charName))
+        .filter(o => !q || String(o.name || '').toLowerCase().includes(q))
         .filter(o => category === 'all' ? true : category === 'fav' ? !!o.favourite : (o.category || 'full') === category)
         .sort((a, b) => (b.favourite ? 1 : 0) - (a.favourite ? 1 : 0) || (b.addedAt || 0) - (a.addedAt || 0));
 }
@@ -240,7 +242,7 @@ export function setItemPicture(item, imagePath) {
 
 /** Should wearing this item first ask «describe it now / wear it anyway»: it goes on and has no description. */
 export function needsDescriptionChoice(w, charName, who, item) {
-    if (!item || !charName) return false;
+    if (!item || !charName || w?.askUndescribed === false) return false;
     return !isWorn(w, charName, who, item.id) && !String(item.description || '').trim();
 }
 
