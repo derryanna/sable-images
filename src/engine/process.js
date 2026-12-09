@@ -179,7 +179,7 @@ async function drawTag(job, tag, slot, index) {
     const markup = clearFailed(tag.isNewFormat ? tag.fullMatch : legacyToImgTag(tag));
     const oldPath = currentSrc(markup);
     try {
-        const { dataUrl, styleLabel, portraits } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t) });
+        const { dataUrl, styleLabel, portraits } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t), messageId: job.messageId });
         slot.setLabel(tr('Сохраняю…'));
         const path = await saveGenerated(dataUrl, imageFolder()).catch((e) => { throw failure(e.message, 'save'); });
         try {

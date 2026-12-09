@@ -47,6 +47,8 @@ Turn on **ExtBlocks** in the panel if your pictures come from an ExtBlocks block
 - **Wardrobe.** Add pictures of clothes and hair, crop them when adding, tap to wear. What is worn is sent with the picture request as text, as a photo, or both, and a short note tells the chat model what the characters have on. Items can belong to one character, to you, or be shared. Tags by occasion (yours only, never sent to a model) narrow the list together with the section and the search. An outfit change can be undone, and the separates a full outfit pushed off come back with one tap. A photo can be replaced without losing the item's details, and one item can be saved as a PNG that carries its description, to send to someone or to take in (files made by SLAY Images are read as well).
 - **Outfit descriptions by a model.** Choose one of the tavern's own connection profiles; it describes each new item from its picture. Nothing is chosen for you.
 - **Portraits.** Reference pictures for the character, for you and for extra people. They are sent only for those named in the picture's prompt: names are separated by commas and matched whole. Every row has its own send switch, kept per character. Save a face with its names as a look and put it into any row in two taps; recent pictures and paste from the clipboard are in the row's menu. The window says why portraits are not sent with the current connection, and a folded line under each picture lists which portraits went with it.
+- **Draw from words.** A thing for the wardrobe or a face for a portrait from a few typed words, with the service you already use. The thing is drawn alone on a plain background and your words become its description; a face is drawn as head and shoulders and goes through the crop frame into the row. Draw again and pick among the last four tries; nothing is saved before you take one. A line says what draws it and what a try costs before you press the button, and on a NovelAI account it is always the free size. Only your words are sent: no portraits, clothes or paid references. For a face, the words can be taken from the character card by the chat model.
+- **The previous picture for continuity.** One checkbox (off by default) for the OpenAI-compatible and Gemini services: the nearest picture drawn earlier in the chat goes along as one more reference.
 - **Reference limits by the documentation.** Up to 14 pictures per request for Gemini image models, 16 for GPT Image, 5 for the rest.
 - **Coming from SLAY Images.** On first start your SLAY settings, wardrobe, portraits and style library are copied over. SLAY's own data is not changed. If both extensions are on, this one waits and says so in its panel.
 
@@ -64,7 +66,7 @@ Pictures that cost Anlas are drawn only after you turn on **Allow paid pictures 
 
 ## Not in yet
 
-These exist in SLAY Images and are not here: Naistera as a separate service with video, the «custom» request format, earlier pictures of the chat as extra references, quality and size fields for GPT Image, a wardrobe for NPCs, the character library with several looks.
+These exist in SLAY Images and are not here: Naistera as a separate service with video, the «custom» request format, quality and size fields for GPT Image, a wardrobe for NPCs.
 
 ## For developers
 
@@ -113,6 +115,8 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 - **Гардероб.** Добавьте картинки одежды и причёсок, обрежьте при добавлении, наденьте одним нажатием. Надетое уходит в запрос картинки текстом, фото или и так и так, а чат-модель получает короткую заметку о том, что на ком надето. Вещь может быть общей, своей у персонажа или вашей. Теги по случаю (только для вас, в модель не уходят) сужают список вместе с разделом и поиском. Смену наряда можно отменить, а раздельные вещи, которые снял комплект, возвращаются одним нажатием. Фото вещи можно заменить, не теряя её данных, а одну вещь можно сохранить PNG-файлом с описанием внутри: переслать кому-то или принять такой файл (файлы из SLAY Images тоже читаются).
 - **Описание одежды моделью.** Выберите один из профилей подключения самой таверны: он опишет новую вещь по картинке. По умолчанию ничего не выбрано.
 - **Портреты.** Референсы для персонажа, для вас и для других людей. Уходят только за тех, кто назван в промпте картинки: имена пишутся через запятую и ищутся целиком. У каждой строки свой переключатель «слать», отдельный для каждого персонажа. Лицо с именами сохраняется как облик и ставится в любую строку в два касания; недавние картинки и вставка из буфера есть в меню строки. Окно говорит, почему портреты не уходят с текущим подключением, а под каждой картинкой есть свёрнутая строка: какие портреты с ней ушли.
+- **Рисование по словам.** Вещь для гардероба или лицо для портрета по нескольким словам, тем сервисом, который у вас уже подключён. Вещь рисуется одна на ровном фоне, а ваши слова становятся её описанием; лицо рисуется по плечи и через рамку обрезки встаёт в строку. Можно рисовать ещё и выбирать из последних четырёх попыток; пока вы не взяли картинку, ничего не сохраняется. До нажатия кнопки написано, чем рисуется и сколько стоит попытка, а на аккаунте NovelAI размер всегда бесплатный. Уходят только ваши слова: без портретов, одежды и платных референсов. Для лица слова можно взять из карточки персонажа моделью чата.
+- **Прошлая картинка для связности.** Одна галочка (по умолчанию выключена) для OpenAI-совместимых сервисов и Gemini: ближайшая нарисованная раньше картинка чата уходит ещё одним референсом.
 - **Лимиты референсов по документации.** До 14 картинок на запрос у моделей Gemini, 16 у GPT Image, 5 у остальных.
 - **Переезд со SLAY Images.** При первом запуске настройки, гардероб, портреты и библиотека стилей SLAY копируются сюда. Данные самого SLAY не меняются. Если включены оба расширения, это ждёт и пишет об этом в панели.
 
@@ -130,7 +134,7 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 
 ## Пока нет
 
-Есть в SLAY Images, а здесь нет: Naistera отдельным сервисом с видео, формат запроса «custom», прошлые картинки чата как референсы, поля качества и размера для GPT Image, гардероб для NPC, библиотека персонажей с несколькими обликами.
+Есть в SLAY Images, а здесь нет: Naistera отдельным сервисом с видео, формат запроса «custom», поля качества и размера для GPT Image, гардероб для NPC.
 
 ## Лицензия
 

@@ -1,7 +1,7 @@
 // Screen 3: portraits. The character and the person are two compact rows; others are added one at a time.
 
 import { h, openWindow, openMenu, windowNote } from './dom.js';
-import { getSettings, save, toast, askText, charName, userName } from '../st/host.js';
+import { getSettings, save, toast, askText, charName, userName, cardText, personaText } from '../st/host.js';
 import { pickFile, blobToDataUrl, fileExists, canReadClipboard, clipboardPicture } from '../st/files.js';
 import { askCrop } from './crop.js';
 import { isWhole } from '../core/crop.js';
@@ -16,6 +16,7 @@ import { refSrc, savePortrait, portraitDataUrl } from './portrait-files.js';
 import { openLooks, personTitle } from './looks-window.js';
 import { openRefsPicker } from './pickers.js';
 import { openViewer } from './viewer.js';
+import { openDrawWindow } from './draw-window.js';
 import { tr } from '../core/i18n.js';
 
 let afterChange = () => {};
@@ -35,7 +36,7 @@ async function takePicture(ref, label, api, bytes, type) {
         const dataUrl = await blobToDataUrl(new Blob([bytes], { type: type || 'image/png' }));
         const box = await askCrop(dataUrl, { title: tr('Портрет'), hint: tr('Что оставить? Потяните за угол рамки; не трогайте, и портрет уйдёт целиком.'), button: tr('Взять фото') });
         // Closed without the button: the slot stays as it was.
-        if (!box) return;
+        if (!box) return false;
         const s = getSettings();
         // The same whole picture picked again: reuse the file already saved for these bytes, while the server still has it.
         // A cut piece is always its own file: the saved one is found by the bytes of the original, whatever was cut from it.
@@ -45,7 +46,9 @@ async function takePicture(ref, label, api, bytes, type) {
         if (!path) path = await savePortrait(dataUrl, label, hash ? null : box);
         rememberRefPath(s, hash, path);
         setPortrait(ref, path, api);
+        return true;
     } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); }
+    return false;
 }
 
 async function uploadPortrait(ref, label, api) {
@@ -63,6 +66,22 @@ async function pastePortrait(ref, label, api) {
     catch { toast('warning', tr('Браузер не дал прочитать буфер обмена. Разрешите странице доступ к буферу или загрузите картинку файлом.'), 7000); return; }
     if (!blob) { toast('info', tr('В буфере обмена нет картинки: сначала скопируйте её.'), 5000); return; }
     await takePicture(ref, label, api, await blob.arrayBuffer(), blob.type);
+}
+
+/**
+ * A face drawn from typed words: the picked try goes through the same frame as a picked file, then into the row.
+ * `slot` says whose card can lend its words: the hero's card, my persona, nobody's for an extra person.
+ */
+async function drawPortrait(ref, label, names, slot, api, body) {
+    const card = slot === 'char' ? cardText : slot === 'user' ? personaText : null;
+    const picked = await openDrawWindow({ kind: 'face', card });
+    if (!picked) return;
+    let bytes;
+    try { bytes = await (await fetch(picked.dataUrl)).arrayBuffer(); } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); return; }
+    const type = picked.dataUrl.slice(5, picked.dataUrl.indexOf(';'));
+    if (!(await takePicture(ref, label, api, bytes, type))) return;
+    // The drawn face is a file in the row now: one tap keeps it as a look for other chats.
+    windowNote(body, tr('Лицо встало в строку.'), { action: tr('Сохранить как облик'), onaction: () => saveAsLook(ref, names), ms: 10000 });
 }
 
 /** Cut a portrait already in a slot: the piece becomes a new file for this slot only, the old file stays for whoever else uses it. */
@@ -146,6 +165,7 @@ function personRow({ who, slot, ref, fallback = '', onRemove, api, body }) {
     const on = portraitOn(ref, legacySend(s, slot));
     const menu = [
         { label: src ? tr('Заменить портрет') : tr('Загрузить портрет'), onclick: () => uploadPortrait(ref, label, api) },
+        { label: tr('Нарисовать по описанию'), onclick: () => drawPortrait(ref, label, names, slot, api, body) },
         { label: tr('Выбрать сохранённый облик'), onclick: () => pickLook(ref, who, api, body) },
         recentPaths(s).length ? { label: tr('Недавние картинки'), onclick: () => openRecent(ref, who, api) } : null,
         canReadClipboard() ? { label: tr('Вставить из буфера'), onclick: () => pastePortrait(ref, label, api) } : null,

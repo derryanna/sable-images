@@ -1,6 +1,6 @@
 // Reading instructions from a chat message and writing the finished picture back into it. Pure.
 
-import { parseImageTags, pickTag, tagFromPicture, isLiveImagePath } from './tags.js';
+import { parseImageTags, pickTag, tagFromPicture, isLiveImagePath, currentSrc } from './tags.js';
 
 /** Instructions from the message text and, with ExtBlocks on, from its blocks. */
 export async function parseMessageImageTags(message, { externalBlocks = false, ...options } = {}) {
@@ -148,4 +148,20 @@ export function addedRoots(records) {
         }
     }
     return out;
+}
+
+/**
+ * The nearest picture drawn earlier in the chat: the path of the last saved picture in the closest message before
+ * `messageId` that has one, '' when there is none. Only `reach` messages back are read. Pictures of the message
+ * itself are never taken: they are drawn at the same time, and a redraw must not be fed its own old picture.
+ */
+export async function previousPicturePath(chat, messageId, { reach = 30 } = {}) {
+    if (!Array.isArray(chat) || !Number.isInteger(messageId)) return '';
+    for (let i = Math.min(messageId, chat.length) - 1; i >= 0 && i >= messageId - reach; i--) {
+        const tags = await parseMessageImageTags(chat[i], { externalBlocks: true, forceAll: true });
+        const paths = tags.filter(t => t.isNewFormat).sort((a, b) => (a.sourceKey === b.sourceKey ? a.index - b.index : a.sourceKey === 'mes' ? -1 : 1))
+            .map(t => currentSrc(t.fullMatch)).filter(isLiveImagePath);
+        if (paths.length) return paths[paths.length - 1];
+    }
+    return '';
 }

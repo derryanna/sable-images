@@ -235,6 +235,10 @@ function pictureCard(s, rows) {
         body.push(pick(tr('Референсы'), refsLabel({ count: nl.activeNaiPreciseRefs(s).length, portraits: s.novelaiPortraitRefs === true, paused: rows.refsPaused, cost: nl.NAI_REF_COST }), () => openRefsPicker(renderSettings), rows.refsPaused));
     }
     if (rows.anlas) body.push(switchRow(tr('Разрешить платные картинки (Anlas)'), s.novelaiAllowAnlas === true, (v) => set('novelaiAllowAnlas', v)));
+    if (rows.previous) {
+        body.push(switchRow(tr('Прошлая картинка чата как референс (для связности)'), s.previousPicture === true, (v) => set('previousPicture', v)));
+        if (s.previousPicture === true) body.push(h('p', { class: 'sbi-hint' }, tr('С каждым запросом уходит ещё одна картинка: ближайшая нарисованная раньше в этом чате, если портреты и одежда оставили место. Новая сцена может выйти похожей на прошлую.')));
+    }
     return card('picture', tr('Картинка'), pictureSummary(s, nl.NAI_SIZE_PRESETS), body, openCards);
 }
 

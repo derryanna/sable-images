@@ -13,6 +13,7 @@ import { openViewer } from './viewer.js';
 import { askCategory, askNewItem, askOwner, askDescribeFirst, draftDescription, describeItem, cropItem, replacePhoto, safeFileStem } from './wardrobe-item.js';
 import { askTags, tagFilterChip } from './wardrobe-tags.js';
 import { shareItemPng, readOutfitFile, cardInFile } from './wardrobe-share.js';
+import { openDrawWindow } from './draw-window.js';
 import { tr } from '../core/i18n.js';
 
 const WAND_ID = 'sable_images_wand';
@@ -112,6 +113,25 @@ async function addPicture(api, given = null) {
         if (suggested !== null) { item.name = W.nameForNewItem({ typed: name, fileStem, suggested }) || item.name; changed(); }
         else if (!picked.description && w.autoDescribe !== false && !w.describeProfileId) toast('info', tr('Вещь добавлена без описания: профиль для описаний не выбран (настройки, «Гардероб»).'), 5000);
         api.rerender();
+    } catch (e) { toast('error', tr(`Не получилось добавить: {0}`, e.message), 6000); }
+}
+
+/**
+ * A thing drawn from typed words: the picked try becomes the item's picture and the words become its description,
+ * so no describing model is called. Nothing is stored before the person takes a try.
+ */
+async function drawItem(api) {
+    const picked = await openDrawWindow({ kind: 'item', category: W.CAT_KEYS.includes(category) ? category : 'full', owner: W.ownerForTab(who, charName()) });
+    if (!picked) return;
+    const w = getSettings().wardrobe;
+    try {
+        const base64 = await resizeToBase64(picked.dataUrl, w.maxDimension || 512, 'image/png');
+        const imagePath = await uploadImage({ base64, format: 'png', folder: 'wardrobe_refs', filename: `wardrobe_${safeFileStem(picked.name)}_${Date.now()}` });
+        const item = W.addItem(w, { name: picked.name, category: picked.category, imagePath, description: picked.words });
+        item.ownFile = true;
+        if (picked.owner) W.setOwner(w, item.id, picked.owner);
+        fresh = { id: item.id, describing: false };
+        changed(); api.rerender();
     } catch (e) { toast('error', tr(`Не получилось добавить: {0}`, e.message), 6000); }
 }
 
@@ -331,7 +351,8 @@ function buildList(body, api, worn) {
     if (view === 'list') {
         // Text only: name, section and the worn tick; the same tap and the same ⋯ menu as the cards.
         body.append(h('div', { class: 'sbi-wlist' },
-            h('div', { class: 'sbi-wrow add' }, h('button', { type: 'button', class: 'sbi-wname', onclick: () => addPicture(api) }, tr('＋ Добавить'))),
+            h('div', { class: 'sbi-wrow add' }, h('button', { type: 'button', class: 'sbi-wname', onclick: () => addPicture(api) }, tr('＋ Добавить')),
+                h('button', { type: 'button', class: 'sbi-wname', onclick: () => drawItem(api) }, tr('✎ Нарисовать'))),
             items.map(item => {
                 const on = W.isWorn(w, cn, who, item.id);
                 return h('div', { class: `sbi-wrow${on ? ' on' : ''}${item.hidden ? ' hid' : ''}` },
@@ -348,6 +369,8 @@ function buildList(body, api, worn) {
     const tagRow = view === 'big' && items.some(o => tagsOf(o).length);
     const grid = h('div', { class: `sbi-grid${view === 'big' ? '' : ` sbi-${view}`}` },
         h('button', { type: 'button', class: 'sbi-item add', onclick: () => addPicture(api) }, h('span', { class: 'sbi-pic' }, '＋'), h('span', { class: 'sbi-nm' }, tr('Добавить'))),
+        // A thing from words instead of a photo; the photo stays one tap, on the tile before this one.
+        h('button', { type: 'button', class: 'sbi-item add draw', title: tr('Нарисовать вещь по словам'), onclick: () => drawItem(api) }, h('span', { class: 'sbi-pic' }, '✎'), h('span', { class: 'sbi-nm' }, tr('Нарисовать'))),
         items.map(item => {
             const on = W.isWorn(w, cn, who, item.id);
             const src = W.itemSrc(item);

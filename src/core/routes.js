@@ -71,6 +71,8 @@ export function visibleRows(settings = {}) {
         refs: account && naiTakesRefs(model),
         refsPaused: account && naiTakesRefs(model) && settings.novelaiAllowAnlas !== true,
         anlas: account,
+        // The previous picture of the chat as one more reference: only where loose pictures go with a request.
+        previous: other && !(api === 'openai' && /(^|\/)dall-e/i.test(settings.model || '')),
         // «Тонкие настройки»: the NovelAI knobs; the retry fields are there for every service.
         fine: nai,
         fineLocked: nai && isNaiMedium(model),

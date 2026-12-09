@@ -58,6 +58,8 @@ export const DEFAULTS = Object.freeze({
     imageSize: '1K',
     slayStyle: '',
     slayStyleName: '',
+    // The nearest earlier picture of the chat goes along as a reference, for continuity. Off by default.
+    previousPicture: false,
     // Saved style texts for the prose services; the one that is on is mirrored into slayStyle / slayStyleName.
     textStyles: [],
     textStyleActive: '',

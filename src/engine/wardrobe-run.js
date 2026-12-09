@@ -4,6 +4,7 @@ import { ctx, getSettings, charName, slayWardrobeIsActive, log, toast } from '..
 import { outfitInjection, injectionDepth } from '../core/wardrobe.js';
 import { buildDescribeMessages, describeAnswerText, parseDescribeAnswer, customDescribePrompt } from '../core/describe.js';
 import { buildAuthHeaders, normalizeApiEndpoint, sortModelIds } from '../core/requests.js';
+import { buildAppearanceMessages, cleanAppearanceTags } from '../core/from-words.js';
 import { tr } from '../core/i18n.js';
 
 const PROMPT_KEY = 'sable_images_outfit';
@@ -66,6 +67,27 @@ export async function describeOutfit(base64, category) {
     } catch (e) {
         log('WARN', `describe failed: ${e?.message || e}`);
         toast('warning', tr(`Не получилось описать: {0}`, e?.message || e), 5000);
+        return null;
+    }
+}
+
+/**
+ * Short English appearance tags from what a card says about a person, through the same tavern profile that
+ * describes clothes. Returns the tags, or null with a toast saying why.
+ */
+export async function appearanceFromCard(cardText) {
+    const settings = getSettings();
+    const problem = describeProblem(settings);
+    if (problem) { toast('warning', problem, 6000); return null; }
+    const { messages, maxTokens } = buildAppearanceMessages(cardText);
+    try {
+        const result = await ctx().ConnectionManagerRequestService.sendRequest(settings.wardrobe.describeProfileId, messages, maxTokens, { stream: false, extractData: true, includePreset: false });
+        const tags = cleanAppearanceTags(describeAnswerText(result));
+        if (!tags) throw new Error(tr('в карточке не нашлось слов о внешности'));
+        return tags;
+    } catch (e) {
+        log('WARN', `appearance from the card failed: ${e?.message || e}`);
+        toast('warning', tr(`Не получилось взять из карточки: {0}`, e?.message || e), 6000);
         return null;
     }
 }

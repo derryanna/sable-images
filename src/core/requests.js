@@ -105,6 +105,7 @@ export function refInstructions(labels = [], names = []) {
         else if (label === 'char_outfit' || label === 'user_outfit') out.push(`Image ${n} shows ${name}'s OUTFIT — preserve this clothing exactly.`);
         else if (label === 'npc_matched') out.push(`Image ${n} is ${name} — preserve this appearance exactly.`);
         else if (label === 'context') out.push(`Image ${n} is style/mood context.`);
+        else if (label === 'previous') out.push(`Image ${n} is the previous picture of this story. Keep the place, the light and the look of the people consistent with it, but draw the new scene below: a new moment, not a copy of that picture.`);
     });
     return out;
 }

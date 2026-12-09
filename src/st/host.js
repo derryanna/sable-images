@@ -83,6 +83,18 @@ export function imageFolder() {
     return c.characterId !== undefined ? imageFolderFor(c.characters?.[c.characterId], c.characters) : '';
 }
 
+/** What the open character's card says about them: the description, then the personality line. '' without an open character. */
+export function cardText() {
+    const c = ctx();
+    const card = c.characterId !== undefined ? c.characters?.[c.characterId] : null;
+    return [card?.description, card?.personality].map(v => String(v || '').trim()).filter(Boolean).join('\n\n');
+}
+
+/** What the person wrote about themselves in the open persona; '' when nothing. */
+export function personaText() {
+    return String(ctx().powerUserSettings?.persona_description || '').trim();
+}
+
 export function userName() {
     const c = ctx();
     return String(c.name1 || c.user_name || c.chatMetadata?.user_name || '').trim();

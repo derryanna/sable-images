@@ -1,9 +1,10 @@
 // One picture from one instruction: choose the route, gather references, retry when asked.
 
-import { getSettings, save, charName, userName, log } from '../st/host.js';
-import { robustFetch, refBase64, urlToDataUrl, base64ToBlob, resizeToBase64 } from '../st/files.js';
+import { ctx, getSettings, save, charName, userName, log } from '../st/host.js';
+import { robustFetch, refBase64, urlToDataUrl, base64ToBlob, resizeToBase64, loadAsBase64 } from '../st/files.js';
 import { connectionProblem, bindLegacyKey } from '../core/routes.js';
-import { characterRefs, planReferences, takeUsable, portraitRows, portraitReport } from '../core/refs.js';
+import { characterRefs, planReferences, takeUsable, portraitRows, portraitReport, wantsPrevious } from '../core/refs.js';
+import { previousPicturePath } from '../core/message.js';
 import { jobSettings } from '../core/profiles.js';
 import { decodeNumericEntities } from '../core/names.js';
 import { failure } from '../core/failures.js';
@@ -103,12 +104,60 @@ async function generateGemini(settings, { prompt, style, refs, tag }) {
     return found;
 }
 
+/** Run one draw, and again after a pause while the failure is worth a retry and the person allowed retries. */
+async function withRetries(settings, onStatus, run) {
+    const maxRetries = Math.max(0, Number(settings.maxRetries) || 0);
+    const baseDelay = Math.max(0, Number(settings.retryDelay) || 1000);
+    let lastError;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            onStatus?.(attempt > 0 ? tr(`Рисую (повтор {0}/{1})…`, attempt, maxRetries) : tr('Рисую…'));
+            return await run();
+        } catch (error) {
+            lastError = error;
+            log('ERROR', `attempt ${attempt + 1} failed: ${error.message}`);
+            if (!isRetryableError(error) || attempt === maxRetries) break;
+            const delay = baseDelay * Math.pow(2, attempt);
+            onStatus?.(tr(`Повтор через {0} с…`, Math.round(delay / 1000)));
+            await new Promise(r => setTimeout(r, delay));
+        }
+    }
+    throw lastError;
+}
+
+/** The nearest earlier picture of the chat as one more reference, shrunk like an outfit picture; null when there is none. */
+async function previousPictureRef(messageId) {
+    const path = await previousPicturePath(ctx().chat, messageId);
+    let base64 = path ? await loadAsBase64(path) : null;
+    if (!base64) return null;
+    if (base64.length > 400000) {
+        try { base64 = await resizeToBase64(`data:${base64ImageMime(base64)};base64,${base64}`, 1024, 'image/jpeg', 0.85); } catch { /* send as is */ }
+    }
+    return { base64, mime: base64ImageMime(base64), label: 'previous', name: '' };
+}
+
+/**
+ * A picture that stands alone (a thing for the wardrobe, a face for a portrait): only the tag's own words go out.
+ * Nothing of the open chat is read: no portraits, no outfits, no paid references, no earlier picture.
+ * `settings` = the job's copy, already narrowed by standaloneSettings. Returns a data URL.
+ */
+export async function generateStandalone(tag, settings, { onStatus = null } = {}) {
+    const problem = connectionProblem(settings);
+    if (problem) throw failure(problem, 'setup');
+    return await withRetries(settings, onStatus, async () => {
+        if (settings.apiType === 'novelai') return (await generateNovelAI({ ...tag, standalone: true }, settings)).dataUrl;
+        const job = { prompt: tag.prompt, style: settings.slayStyle || '', refs: [], tag };
+        return settings.apiType === 'gemini' ? await generateGemini(settings, job) : await generateOpenAI(settings, job);
+    });
+}
+
 /**
  * Draw the picture for one parsed instruction. Returns { dataUrl, styleLabel, portraits }:
  * `portraits` = what became of each portrait row in this request ([{ name, code }], see portraitReport).
- * onStatus(text) reports progress for the placeholder.
+ * onStatus(text) reports progress for the placeholder. `messageId` = the message the picture belongs to
+ * (where «the previous picture of the chat» is counted from).
  */
-export async function generateForTag(tag, { onStatus = null } = {}) {
+export async function generateForTag(tag, { onStatus = null, messageId = null } = {}) {
     const live = getSettings();
     if (bindLegacyKey(live)) save();
     // Everything this job reads comes from a copy taken now: a profile switch while portraits load must not
@@ -137,27 +186,18 @@ export async function generateForTag(tag, { onStatus = null } = {}) {
     // The images API takes pictures for gpt-image only: on dall-e the loaded ones are left out of the request.
     const takesRefs = !(settings.apiType === 'openai' && isDirectImagesApiModel(settings.model) && !imagesApiTakesRefs(settings.model));
     const rows = portraitRows({ settings, refs: refsSlots, lower: String(prompt).toLowerCase(), charName: cn, userName: userName() });
+    // Continuity: the nearest earlier picture of the chat takes a slot the named portraits and outfits left free.
+    if (wantsPrevious(settings, { takesRefs, loaded: refs.length, max: planned.max }) && Number.isInteger(messageId)) {
+        const previous = await previousPictureRef(messageId).catch(() => null);
+        if (previous) refs.push(previous);
+    }
     log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}; refs loaded=${refs.length}/${planned.max}`);
 
-    const maxRetries = Math.max(0, Number(settings.maxRetries) || 0);
-    const baseDelay = Math.max(0, Number(settings.retryDelay) || 1000);
-    let lastError;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-            onStatus?.(attempt > 0 ? tr(`Рисую (повтор {0}/{1})…`, attempt, maxRetries) : tr('Рисую…'));
-            if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings);
-            const dataUrl = settings.apiType === 'gemini'
-                ? await generateGemini(settings, { prompt, style, refs, tag })
-                : await generateOpenAI(settings, { prompt, style, refs, tag });
-            return { dataUrl, styleLabel: settings.slayStyleName || '', portraits: portraitReport(rows, takesRefs ? seen : null) };
-        } catch (error) {
-            lastError = error;
-            log('ERROR', `attempt ${attempt + 1} failed: ${error.message}`);
-            if (!isRetryableError(error) || attempt === maxRetries) break;
-            const delay = baseDelay * Math.pow(2, attempt);
-            onStatus?.(tr(`Повтор через {0} с…`, Math.round(delay / 1000)));
-            await new Promise(r => setTimeout(r, delay));
-        }
-    }
-    throw lastError;
+    return await withRetries(settings, onStatus, async () => {
+        if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings);
+        const dataUrl = settings.apiType === 'gemini'
+            ? await generateGemini(settings, { prompt, style, refs, tag })
+            : await generateOpenAI(settings, { prompt, style, refs, tag });
+        return { dataUrl, styleLabel: settings.slayStyleName || '', portraits: portraitReport(rows, takesRefs ? seen : null) };
+    });
 }

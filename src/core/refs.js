@@ -144,6 +144,16 @@ export async function takeUsable(list, max, load, seen = null) {
 }
 
 /**
+ * Does the nearest earlier picture of the chat go along as one more reference: the person's switch is on, the
+ * connection takes loose pictures, and the named portraits and outfits left a slot free.
+ */
+export function wantsPrevious(settings, { takesRefs = true, loaded = 0, max = 0 } = {}) {
+    if (settings?.previousPicture !== true) return false;
+    if (settings.apiType !== 'openai' && settings.apiType !== 'gemini') return false;
+    return takesRefs !== false && loaded < max;
+}
+
+/**
  * Pictures NovelAI's automatic Precise References may carry for the figures named in `hay` (lower case), in order:
  * each main figure's portrait (only with its «send portrait» switch on), then its worn outfit, then matched NPCs.
  *   { kind: 'face', name, ref } | { kind: 'outfit', name, who: 'bot'|'user' } | { kind: 'npc', name, ref }

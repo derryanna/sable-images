@@ -73,6 +73,14 @@ const sable = fresh ? undefined : {
 };
 const handlers = {};
 const store = sable ? { sable_images: sable } : {};
+// ?profile=1: a pretend tavern connection profile, chosen for descriptions; it answers the «appearance from the card» request with tags.
+if (q.get('profile') === '1') {
+    store.connectionManager = { profiles: [{ id: 'p1', name: 'Pretend chat model', mode: 'cc' }] };
+    if (sable) sable.wardrobe.describeProfileId = 'p1';
+}
+// ?prev=1 switches «the previous picture of the chat» on; ?seed=N fixes the NovelAI seed.
+if (sable && q.get('prev') === '1') sable.previousPicture = true;
+if (sable && q.get('seed')) sable.novelaiSeed = Number(q.get('seed'));
 const ask = (title, value, input) => new Promise((resolve) => {
     const d = document.createElement('dialog');
     const p = document.createElement("p"); p.append(title);
@@ -88,10 +96,19 @@ const context = {
     saveSettingsDebounced() {},
     getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
     characterId: q.get('nochat') === '1' ? undefined : 0,
-    characters: q.get('twin') === '1' ? [{ name: 'Mira', avatar: 'Mira_1.png' }, { name: 'Mira', avatar: 'Mira.png' }] : [{ name: 'Mira', avatar: 'Mira.png' }, { name: 'Else', avatar: 'Else.png' }],
+    characters: q.get('twin') === '1' ? [{ name: 'Mira', avatar: 'Mira_1.png' }, { name: 'Mira', avatar: 'Mira.png' }] : [{ name: 'Mira', avatar: 'Mira.png', description: q.get('nocard') === '1' ? '' : 'Mira is a quiet archivist in her thirties with short silver hair and green eyes. She wears a grey coat.', personality: 'calm' }, { name: 'Else', avatar: 'Else.png' }],
     name1: 'Kit',
+    powerUserSettings: { persona_description: 'Kit: a tall man with a scar on his cheek.' },
+    ConnectionManagerRequestService: {
+        async sendRequest(id, messages) {
+            window.lastProfileRequest = { id, messages };
+            await new Promise(r => setTimeout(r, 150));
+            return /appearance tags/.test(messages[0].content) ? { content: 'Here you go:\nwoman, 30s, short silver hair, green eyes' } : { content: 'NAME: Pretend thing\nA pretend description of the clothing in the picture.' };
+        },
+    },
     // ?pics=2: a second picture in the first message and a second message with a picture that failed earlier.
     chat: q.get('pics') === '2' ? [{ is_user: false, mes: `Hello. ${INSTRUCTION} And ${INSTRUCTION2}` }, { is_user: false, mes: `Later. ${FAILED}` }]
+        : q.get('prev') === '1' ? [{ is_user: false, mes: `Before. <img data-iig-instruction='{"style":"soft","prompt":"the garden gate"}' src="/mock/saved-900.png">` }, { is_user: false, mes: `Hello. ${INSTRUCTION}` }]
         : [{ is_user: false, mes: e2e ? `Hello. ${INSTRUCTION}` : 'Hello.' }],
     chatMetadata: {},
     saveChat: async () => {},
@@ -108,7 +125,7 @@ document.getElementById('chat').innerHTML = context.chat.map((m, i) => `<div cla
 <script type="module">
 await import('../index.js');
 SillyTavern.getContext().eventSource.emit('app_ready');
-if (new URLSearchParams(location.search).get('e2e') === '1') SillyTavern.getContext().eventSource.emit('rendered', 0);
+if (new URLSearchParams(location.search).get('e2e') === '1') SillyTavern.getContext().eventSource.emit('rendered', new URLSearchParams(location.search).get('prev') === '1' ? 1 : 0);
 window.lookReady = true;
 </script>
 </body>

@@ -177,6 +177,8 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     // A legacy [IMG:GEN:…] instruction (also one already stored as a picture tag) gets the outfit text the other routes put in front of the prompt.
     const source = tag.instruction && (tag.isNewFormat === false || tag.fromLegacy === true) ? withOutfitPrefix(tag.instruction, tag.outfitPrefix) : tag.instruction;
     const instr = nc.parseNaiInstruction(source || { prompt: tag.prompt });
+    // A picture that stands alone (a thing or a face drawn from words): nothing of the scene and nothing paid goes with it.
+    const alone = tag.standalone === true;
     nl.ensureNaiLibrary(settings);
     const via = naiVia(settings);
     const viaPlugin = via === 'account' && await pluginAvailable();
@@ -200,15 +202,16 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     if (tier.clamped) log('WARN', `NovelAI: ${w0}x${h0} / ${params.steps} steps clamped to the free tier (${width}x${height} / ${tier.steps})`);
 
     const negative = nl.activeNaiNegativeText(settings, model);
-    const styleTags = nl.activeNaiStyleTags(settings, model);
-    const styleLabel = nl.naiStyleLabel(settings, model);
+    // `plain`: the person asked for the picture without their style.
+    const styleTags = tag.plain === true ? '' : nl.activeNaiStyleTags(settings, model);
+    const styleLabel = tag.plain === true ? '' : nl.naiStyleLabel(settings, model);
     const quality = settings.novelaiQuality !== false;
-    const common = { styleTags, styleSuffix: look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
+    const common = { styleTags, styleSuffix: tag.plain === true ? '' : look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
     // What became of each portrait row. Through a proxy or Naistera none goes: every wanted one is reported as such.
     const hay = naiHay(tag.prompt, instr);
-    const rows = portraitRows({ settings, refs: characterRefs(settings, charName()), lower: hay, charName: charName(), userName: userName() });
+    const rows = alone ? [] : portraitRows({ settings, refs: characterRefs(settings, charName()), lower: hay, charName: charName(), userName: userName() });
     const notTaken = portraitReport(rows, null);
-    const dropped = [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || settings.novelaiPortraitRefs) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
+    const dropped = alone ? '' : [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || settings.novelaiPortraitRefs) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
 
     if (via === 'naistera') {
         if (!settings.apiKey) throw failure(tr('NovelAI через Naistera: вставьте токен Naistera в поле «Ключ»'), 'setup');
@@ -246,15 +249,15 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     if (viaPlugin && look.missing.length) log('WARN', `NovelAI: vibes missing on the server: ${look.missing.join(', ')}`);
     const body = nc.buildNaiPluginBody(instr, {
         ...common, vibes: viaPlugin ? look.vibes : [], scheduler: params.scheduler, seed: params.seed,
-        skipCfgAboveSigma: params.skip_cfg_above_sigma, allowAnlas: params.allowAnlas,
+        skipCfgAboveSigma: params.skip_cfg_above_sigma, allowAnlas: alone ? false : params.allowAnlas,
     });
     // Precise Reference: 5 Anlas each, so only with the Anlas switch on, on a model that takes them.
-    const preciseRefs = nl.activeNaiPreciseRefs(settings);
-    const preciseOk = viaPlugin && nl.naiSupportsPreciseRefs(model) && params.allowAnlas;
+    const preciseRefs = alone ? [] : nl.activeNaiPreciseRefs(settings);
+    const preciseOk = !alone && viaPlugin && nl.naiSupportsPreciseRefs(model) && params.allowAnlas;
     const seen = new Map();
     const portraitsGo = preciseOk && settings.novelaiPortraitRefs === true;
     if (preciseOk) preciseRefs.push(...await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX - preciseRefs.length, seen));
-    if (preciseRefs.length || settings.novelaiPortraitRefs) {
+    if (!alone && (preciseRefs.length || settings.novelaiPortraitRefs)) {
         const why = naiRefsBlockedReason({ viaPlugin, modelTakesRefs: nl.naiSupportsPreciseRefs(model), allowAnlas: params.allowAnlas });
         // Either source asked for (the list or the automatic portraits) and blocked: say so once.
         if (why) warnOnce(`refs:${why}`, tr(`Референсы пропущены: {0}`, why));

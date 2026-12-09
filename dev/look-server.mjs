@@ -41,12 +41,22 @@ createServer(async (req, res) => {
     // A pretend picture service and a pretend tavern upload, for ?e2e=1: one picture drawn end to end.
     if (url.pathname === '/mock/last') return json(res, last);
     if (url.pathname === '/mock/mode') { for (const k of ['fail', 'slow', 'noplugin', 'token', 'house']) if (url.searchParams.has(k)) mode[k] = Number(url.searchParams.get(k)) || 0; return json(res, mode); }
+    // A pretend NovelAI: the plugin's generate call and the tavern's own. The body is kept for /mock/last, the answer is bare base64.
+    if (req.method === 'POST' && (url.pathname === '/api/plugins/nai-vibe/generate' || url.pathname === '/api/novelai/generate-image')) {
+        let raw = ''; for await (const chunk of req) raw += chunk;
+        last.nai = { path: url.pathname, body: JSON.parse(raw) };
+        last.draws = (last.draws || 0) + 1;
+        if (mode.slow) await new Promise(r => setTimeout(r, mode.slow));
+        if (mode.fail) { res.writeHead(mode.fail); return res.end('the pretend NovelAI says no'); }
+        res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(PNG);
+    }
     if (req.method === 'POST' && (url.pathname.startsWith('/mock/') || url.pathname === '/api/images/upload')) {
         let raw = ''; for await (const chunk of req) raw += chunk;
         let body = {}; try { body = JSON.parse(raw); } catch { /* form data */ }
         if (url.pathname === '/api/images/upload') { last.upload = { format: body.format, folder: body.ch_name, bytes: String(body.image || '').length }; return json(res, { path: `/mock/saved-${++saved}.png` }); }
         const content = body.messages?.[0]?.content || [];
         last.request = { path: url.pathname, model: body.model, text: content.find(c => c.type === 'text')?.text, images: content.filter(c => c.type === 'image_url').length };
+        last.draws = (last.draws || 0) + 1;
         if (mode.slow) await new Promise(r => setTimeout(r, mode.slow));
         if (mode.fail) return json(res, { error: { message: 'the pretend service says no' } }, mode.fail);
         return json(res, { choices: [{ message: { images: [{ image_url: { url: `data:image/png;base64,${PNG}` } }] } }] });
