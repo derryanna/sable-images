@@ -6,6 +6,7 @@ import { openWardrobe, setWardrobeListener, syncWandEntry } from './src/ui/wardr
 import { openCharacters } from './src/ui/characters-window.js';
 import { updateOutfitInjection } from './src/engine/wardrobe-run.js';
 import { onMessageRendered, addRedrawButton, addRedrawButtons, processMessage, watchChatPictures } from './src/engine/process.js';
+import { watchPictureTaps } from './src/engine/chat-viewer.js';
 import { tr } from './src/core/i18n.js';
 
 function refresh() {
@@ -14,6 +15,7 @@ function refresh() {
     updateOutfitInjection();
     addRedrawButtons();
     watchChatPictures();
+    watchPictureTaps();
 }
 
 function start() {

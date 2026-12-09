@@ -2,9 +2,10 @@
 
 import { ctx, getSettings, imageFolder, slayIsRunning, toast, log } from '../st/host.js';
 import { saveGenerated, fileExists, FETCH_TIMEOUT } from '../st/files.js';
-import { parseMessageImageTags, findPictureTag, replaceTagInMessageSource, replacePathInMessage, recordPathChange, addedRoots } from '../core/message.js';
+import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagInMessageSource, replacePathInMessage, recordPathChange, addedRoots } from '../core/message.js';
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
 import { rememberStyle, styleLabelFor } from '../core/captions.js';
+import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
 import { generateForTag } from './generate.js';
 import { h } from '../ui/dom.js';
 import { tr } from '../core/i18n.js';
@@ -18,10 +19,11 @@ const moved = new Map();
 const messageElement = (messageId) => document.querySelector(`#chat .mes[mesid="${messageId}"]`);
 const instructionOf = (el) => decodeAttributeEntities(el.getAttribute('data-iig-instruction') || '');
 
-function loadingPlaceholder() {
+/** «Drawing» with a timer: a card of its own, or (over = true) a strip over the picture that is being redrawn. */
+function loadingPlaceholder(over = false) {
     const label = h('span', { class: 'sbi-ph-label' }, tr('Рисую…'));
     const timer = h('span', { class: 'sbi-ph-timer' });
-    const el = h('div', { class: 'sbi sbi-ph', role: 'status' }, h('span', { class: 'sbi-spin', 'aria-hidden': 'true' }), label, timer);
+    const el = h('div', { class: over ? 'sbi sbi-busy' : 'sbi sbi-ph', role: 'status' }, h('span', { class: 'sbi-spin', 'aria-hidden': 'true' }), label, timer);
     const start = Date.now(), limit = Math.floor(FETCH_TIMEOUT / 1000);
     const tick = () => {
         if (!el.isConnected && Date.now() - start > 2000) { clearInterval(el._timer); return; }
@@ -35,12 +37,41 @@ function loadingPlaceholder() {
     return el;
 }
 
-/** The card in place of a picture that did not come out. «Ещё раз» is the picture's own redraw button. */
-function errorPlaceholder(text, instruction) {
+const againButton = (target) => h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: (e) => { e.preventDefault(); e.stopPropagation(); redrawPicture(target()); } }, tr('Ещё раз'));
+
+/**
+ * The card in place of a picture that did not come out: what to do next in words that wrap on a phone, the service's
+ * own reason under it when there is one (this session only), and «Ещё раз», the picture's own redraw button.
+ */
+function errorPlaceholder(advice, detail, instruction) {
     const el = h('div', { class: 'sbi sbi-ph sbi-ph-error', role: 'alert' },
-        h('span', { class: 'sbi-ph-label', title: text }, String(text).slice(0, 180)),
-        h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: (e) => { e.preventDefault(); e.stopPropagation(); redrawPicture(el); } }, tr('Ещё раз')));
+        h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice), detail ? h('div', { class: 'sbi-ph-detail' }, String(detail).slice(0, 180)) : null),
+        againButton(() => el));
     if (instruction) el.setAttribute('data-iig-instruction', instruction);
+    return el;
+}
+
+/** A redraw failed and the old picture stayed: a line under it says why, with «Ещё раз». Gone on the next try. */
+function failNote(wrap, advice) {
+    clearNote(wrap);
+    const cap = wrap.nextElementSibling?.classList.contains('sbi-stylecap') ? wrap.nextElementSibling : null;
+    const note = h('div', { class: 'sbi sbi-ph sbi-ph-error sbi-note', role: 'alert' },
+        h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice)),
+        againButton(() => wrap.querySelector('[data-iig-instruction]')),
+        h('button', { type: 'button', class: 'menu_button sbi-btn icon', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: (e) => { e.preventDefault(); e.stopPropagation(); note.remove(); } }, '✕'));
+    (cap || wrap).after(note);
+}
+
+function clearNote(wrap) {
+    let next = wrap?.nextElementSibling;
+    if (next?.classList.contains('sbi-stylecap')) next = next.nextElementSibling;
+    if (next?.classList.contains('sbi-note')) next.remove();
+}
+
+/** The picture's place without what hangs under it (style name, failure line): the thing a new picture replaces. */
+function bareSpot(el) {
+    clearNote(el);
+    if (el?.nextElementSibling?.classList.contains('sbi-stylecap')) el.nextElementSibling.remove();
     return el;
 }
 
@@ -87,18 +118,34 @@ function legacyMarkerRange(textEl) {
     return range;
 }
 
-/** Put the «drawing» slot where the picture is or will be. A working picture taken out is kept on the slot in case the redraw fails. */
+/**
+ * Put the «drawing» sign where the picture is or will be. A working picture stays in its place with the sign over
+ * it, so the chat does not jump and the old picture is still there when the redraw fails.
+ */
 function putSlot(mesEl, textEl, tag, clicked) {
-    const slot = loadingPlaceholder();
     const target = (clicked?.isConnected ? clicked : null) || findTarget(textEl, tag) || findTarget(mesEl, tag);
     if (target) {
-        const wrap = target.closest('.sbi-imgwrap');
-        if (wrap?.nextElementSibling?.classList.contains('sbi-stylecap')) wrap.nextElementSibling.remove();
         const working = keepsOnFailure(target.getAttribute('src')) && (target.tagName === 'IMG' ? target.naturalWidth > 0 : target.tagName === 'VIDEO');
-        if (working) slot._old = wrap || target;
-        (wrap || target).replaceWith(slot);
+        if (working && target.tagName === 'IMG') {
+            if (!target.closest('.sbi-imgwrap')) addPictureButtons(target);
+            const wrap = target.closest('.sbi-imgwrap');
+            if (wrap) {
+                clearNote(wrap);
+                wrap.querySelector(':scope > .sbi-busy')?.remove();
+                const slot = loadingPlaceholder(true);
+                slot._host = wrap;
+                wrap.classList.add('sbi-drawing');
+                wrap.append(slot);
+                return slot;
+            }
+        }
+        const slot = loadingPlaceholder();
+        const place = bareSpot(target.closest('.sbi-imgwrap') || target);
+        if (working) slot._old = place;
+        place.replaceWith(slot);
         return slot;
     }
+    const slot = loadingPlaceholder();
     const range = tag.isNewFormat ? null : legacyMarkerRange(textEl);
     if (range) { range.deleteContents(); range.insertNode(slot); } else textEl.appendChild(slot);
     return slot;
@@ -109,15 +156,13 @@ function putSlot(mesEl, textEl, tag, clicked) {
  * element. null when the message or its swipe is no longer the one on screen.
  */
 function liveSpot({ message, messageId, swipeId }, tag, slot) {
-    if (slot.isConnected) return slot;
+    if (slot.isConnected) return slot._host ? bareSpot(slot._host) : slot;
     if (ctx().chat?.[messageId] !== message || message.swipe_id !== swipeId) return null;
     const mesEl = messageElement(messageId);
     const textEl = mesEl?.querySelector('.mes_text');
     const target = textEl ? (findTarget(textEl, tag, true) || findTarget(mesEl, tag, true)) : null;
     if (!target) return null;
-    const wrap = target.closest('.sbi-imgwrap');
-    if (wrap?.nextElementSibling?.classList.contains('sbi-stylecap')) wrap.nextElementSibling.remove();
-    return wrap || target;
+    return bareSpot(target.closest('.sbi-imgwrap') || target);
 }
 
 async function drawTag(job, tag, slot, index) {
@@ -128,7 +173,7 @@ async function drawTag(job, tag, slot, index) {
     try {
         const { dataUrl, styleLabel } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t) });
         slot.setLabel(tr('Сохраняю…'));
-        const path = await saveGenerated(dataUrl, imageFolder());
+        const path = await saveGenerated(dataUrl, imageFolder()).catch((e) => { throw failure(e.message, 'save'); });
         try {
             const c = ctx();
             if (rememberStyle(c.chatMetadata, path, styleLabel)) (c.saveMetadataDebounced || c.saveMetadata)?.();
@@ -145,32 +190,57 @@ async function drawTag(job, tag, slot, index) {
     } catch (error) {
         log('ERROR', `picture ${index + 1} failed: ${error.message}`);
         slot.stop();
-        if (slot._old) {
-            // A redraw that failed keeps the picture that was there; the toast below says why.
+        const code = failureCode(error);
+        if (slot._host) {
+            // A redraw that failed keeps the picture that was there; a line under it says what to do.
+            slot.remove();
+            slot._host.classList.remove('sbi-drawing');
+            if (slot._host.isConnected) failNote(slot._host, failureAdvice(code));
+        } else if (slot._old) {
             if (slot.isConnected) { const parent = slot.parentElement; slot.replaceWith(slot._old); addPictureButtons(parent); }
         } else {
             // Never trade a saved path for an error marker: a tag that already points at a file keeps it.
+            // Only the short reason code is stored: the service's own words stay out of the chat.
             if (!isLiveImagePath(oldPath)) {
-                replaceTagInMessageSource(message, tag, markFailed(markup), { swipeId });
+                replaceTagInMessageSource(message, tag, markFailed(markup, code), { swipeId });
             }
-            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(tr(`Не получилось: {0}`, error.message), decodeAttributeEntities(instructionAttribute(markup))));
+            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(failureAdvice(code), error.message, decodeAttributeEntities(instructionAttribute(markup))));
         }
         toast('error', error.message, 6000);
         return false;
     }
 }
 
+const isBusy = (messageId) => [...processing].some(k => k === messageId || String(k).startsWith(`${messageId}:`));
+
+/** What a picture's element says about itself: enough to find its instruction in the message. */
+function pictureOf(el, mesEl) {
+    const instruction = instructionOf(el);
+    // Which of the message's pictures with this very instruction it is.
+    const twins = [...mesEl.querySelectorAll('[data-iig-instruction]')].filter(x => instructionOf(x) === instruction);
+    return { el, src: el.getAttribute('src') || '', instruction, nth: Math.max(0, twins.indexOf(el)) };
+}
+
+/** Every picture of a message that is on screen (drawn, broken or failed), in page order. */
+function picturesOnScreen(mesEl) {
+    return [...mesEl.querySelectorAll('img[data-iig-instruction], video[data-iig-instruction], .sbi-ph-error[data-iig-instruction]')]
+        .map(el => pictureOf(el, mesEl));
+}
+
 /**
  * Draw every pending picture of a message. force = redraw the finished ones too.
  * only = one picture: { el, src, instruction, nth } of the element that was clicked.
+ * all = the message's own button: every picture on screen, found the way a picture's own button finds its
+ * instruction, plus the stored instructions that have no picture on screen.
  */
-export async function processMessage(messageId, { force = false, only = null } = {}) {
+export async function processMessage(messageId, { force = false, only = null, all = false } = {}) {
     const settings = getSettings();
     if (!settings.enabled || slayIsRunning()) return;
     // One picture's own button may run next to another picture's; the whole message waits for both.
     const lock = only ? `${messageId}:${only.src || ''}:${only.instruction || ''}:${only.nth || 0}` : messageId;
-    if (processing.has(lock) || processing.has(messageId)) return;
-    if (!only && [...processing].some(k => String(k).startsWith(`${messageId}:`))) return;
+    // 'busy' tells a button's caller that nothing was started, so a tap never just vanishes.
+    if (processing.has(lock) || processing.has(messageId)) return 'busy';
+    if (!only && isBusy(messageId)) return 'busy';
     if (!force && recent.has(messageId) && Date.now() - recent.get(messageId) < COOLDOWN_MS) return;
     const c = ctx();
     const message = c.chat?.[messageId];
@@ -181,37 +251,44 @@ export async function processMessage(messageId, { force = false, only = null } =
     processing.add(lock);
     let started = false;
     try {
-        const tags = only ? await findPictureTag(message, only)
-            : await parseMessageImageTags(message, { externalBlocks: settings.externalBlocks === true, forceAll: force, fileExists: force ? null : fileExists });
-        if (!tags.length) { if (only) toast('info', tr('У этой картинки нет инструкции')); return; }
-        const mesEl = (only?.el?.isConnected ? only.el.closest('.mes') : null) || messageElement(messageId);
+        // The page is looked at only by the call that holds the lock and has something to draw.
+        const findMes = () => (only?.el?.isConnected ? only.el.closest('.mes') : null) || messageElement(messageId);
+        let mesEl = all ? findMes() : null;
+        const jobs = only ? (await findPictureTag(message, only)).map(tag => ({ tag, el: only.el }))
+            : all && mesEl ? (await collectPictureTags(message, picturesOnScreen(mesEl), { externalBlocks: settings.externalBlocks === true })).map(j => ({ tag: j.tag, el: j.picture?.el || null }))
+            : (await parseMessageImageTags(message, { externalBlocks: settings.externalBlocks === true, forceAll: force, fileExists: force ? null : fileExists })).map(tag => ({ tag, el: null }));
+        if (!jobs.length) { if (only) toast('info', tr('У этой картинки нет инструкции')); else if (all) toast('info', tr('В этом сообщении нет картинок для перерисовки')); return; }
+        mesEl ??= findMes();
         const textEl = mesEl?.querySelector('.mes_text');
         if (!textEl) return;
 
         started = true;
-        log('INFO', `message ${messageId}: ${tags.length} picture(s)`);
-        const job = { message, messageId, swipeId, total: tags.length };
-        await Promise.all(tags.map((tag, index) => drawTag(job, tag, putSlot(mesEl, textEl, tag, only?.el), index)));
+        syncRedrawButton(messageId);
+        log('INFO', `message ${messageId}: ${jobs.length} picture(s)`);
+        const job = { message, messageId, swipeId, total: jobs.length };
+        // Every sign is put up before the first draw starts: a later lookup must not take an earlier picture's place.
+        const slots = jobs.map(j => putSlot(mesEl, textEl, j.tag, j.el));
+        await Promise.all(jobs.map((j, index) => drawTag(job, j.tag, slots[index], index)));
     } finally {
         if (started) {
             recent.set(messageId, Date.now());
             try { await c.saveChat(); } catch (e) { log('WARN', `chat not saved: ${e.message}`); }
         }
         processing.delete(lock);
+        if (started) syncRedrawButton(messageId);
     }
 }
 
-/** A picture's own button, on the picture or on its error card: the same checks as the message's button. */
-function redrawPicture(el) {
-    if (!getSettings().enabled) { toast('info', tr('Картинки выключены в настройках')); return; }
-    if (slayIsRunning()) { toast('info', tr('Сейчас рисует SLAY Images: выключите одно из двух расширений')); return; }
+/** A picture's own button, on the picture or on its error card: the same checks as the message's button. Resolves when the draw is over. */
+export function redrawPicture(el) {
+    if (!el) return Promise.resolve();
+    if (!getSettings().enabled) { toast('info', tr('Картинки выключены в настройках')); return Promise.resolve(); }
+    if (slayIsRunning()) { toast('info', tr('Сейчас рисует SLAY Images: выключите одно из двух расширений')); return Promise.resolve(); }
     const mesEl = el.closest('.mes');
     const messageId = Number(mesEl?.getAttribute('mesid') ?? NaN);
-    if (!Number.isInteger(messageId)) return;
-    const instruction = instructionOf(el);
-    // Which of the message's pictures with this very instruction was clicked.
-    const twins = [...mesEl.querySelectorAll('[data-iig-instruction]')].filter(x => instructionOf(x) === instruction);
-    processMessage(messageId, { force: true, only: { el, src: el.getAttribute('src') || '', instruction, nth: Math.max(0, twins.indexOf(el)) } })
+    if (!Number.isInteger(messageId)) return Promise.resolve();
+    return processMessage(messageId, { force: true, only: pictureOf(el, mesEl) })
+        .then((result) => { if (result === 'busy') toast('info', tr('Картинки этого сообщения уже рисуются')); })
         .catch(e => log('ERROR', `message ${messageId}: ${e.message}`));
 }
 
@@ -258,11 +335,9 @@ export function addPictureButtons(root = document.getElementById('chat'), { reco
         if (state === 'error' || (state === 'pending' && recover)) {
             ours ??= getSettings().enabled && !slayIsRunning();
             const id = messageIdOf(img);
-            const busy = [...processing].some(k => k === id || String(k).startsWith(`${id}:`));
-            if (ours && !busy) {
-                const wrap = img.closest('.sbi-imgwrap');
-                if (wrap?.nextElementSibling?.classList.contains('sbi-stylecap')) wrap.nextElementSibling.remove();
-                (wrap || img).replaceWith(errorPlaceholder(state === 'error' ? tr('Картинка не нарисована') : tr('Рисование прервалось'), img.getAttribute('data-iig-instruction') || ''));
+            if (ours && !isBusy(id)) {
+                const advice = state === 'error' ? failureAdvice(knownFailureCode(img.getAttribute('data-iig-error'))) : tr('Рисование прервалось. Нажмите «Ещё раз».');
+                bareSpot(img.closest('.sbi-imgwrap') || img).replaceWith(errorPlaceholder(advice, '', img.getAttribute('data-iig-instruction') || ''));
                 continue;
             }
         }
@@ -305,7 +380,20 @@ export function watchChatPictures() {
     }).observe(chat, { childList: true, subtree: true });
 }
 
-/** «Redraw the pictures» button in a message's own row of buttons. */
+/** The message's own button shows that its pictures are being drawn, so a tap does not seem to vanish. */
+function syncRedrawButton(messageId) {
+    const btn = messageElement(messageId)?.querySelector('.extraMesButtons .sbi-redraw');
+    if (!btn) return;
+    const busy = isBusy(messageId);
+    btn.classList.toggle('fa-images', !busy);
+    btn.classList.toggle('fa-spinner', busy);
+    btn.classList.toggle('fa-spin', busy);
+    btn.title = busy ? tr('Рисую картинки…') : tr('Перерисовать все картинки');
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
+/** «Redraw all pictures» button in a message's own row of buttons. */
 export function addRedrawButton(mesEl, messageId) {
     const bar = mesEl?.querySelector('.extraMesButtons');
     if (!bar || bar.querySelector('.sbi-redraw')) return;
@@ -314,13 +402,15 @@ export function addRedrawButton(mesEl, messageId) {
     const text = `${message.mes || ''}${message.extra?.extblocks || ''}`;
     if (!text.includes('data-iig-instruction') && !text.includes('[IMG:')) return;
     bar.appendChild(h('div', {
-        class: 'mes_button sbi-redraw fa-solid fa-images interactable', title: tr('Перерисовать картинки'), tabIndex: 0, role: 'button',
+        class: 'mes_button sbi-redraw fa-solid fa-images interactable', title: tr('Перерисовать все картинки'), tabIndex: 0, role: 'button',
         onclick: async () => {
             if (!getSettings().enabled) { toast('info', tr('Картинки выключены в настройках')); return; }
             if (slayIsRunning()) { toast('info', tr('Сейчас рисует SLAY Images: выключите одно из двух расширений')); return; }
-            await processMessage(messageId, { force: true });
+            if (isBusy(messageId)) { toast('info', tr('Картинки этого сообщения уже рисуются')); return; }
+            await processMessage(messageId, { force: true, all: true });
         },
     }));
+    syncRedrawButton(messageId);
 }
 
 export function addRedrawButtons() {

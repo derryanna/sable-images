@@ -48,6 +48,8 @@ const item = (id, name, category, hue, extra = {}) => ({ id, name, category, ima
 const fresh = q.get('fresh') === '1';
 const e2e = q.get('e2e') === '1';
 const INSTRUCTION = `<img data-iig-instruction='{"style":"soft","prompt":"Mira and Kit in a garden","aspect_ratio":"2:3"}' src="[IMG:GEN]">`;
+const INSTRUCTION2 = `<img data-iig-instruction='{"style":"soft","prompt":"Kit at the window"}' src="[IMG:GEN]">`;
+const FAILED = `<img data-iig-error="rate" data-iig-instruction='{"style":"soft","prompt":"Mira on the stairs"}' src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">`;
 const sable = fresh ? undefined : {
     apiType: e2e ? 'openai' : q.get('api') || 'novelai',
     model: e2e ? 'nano-banana-test' : '',
@@ -79,7 +81,9 @@ const context = {
     characterId: q.get('nochat') === '1' ? undefined : 0,
     characters: q.get('twin') === '1' ? [{ name: 'Mira', avatar: 'Mira_1.png' }, { name: 'Mira', avatar: 'Mira.png' }] : [{ name: 'Mira', avatar: 'Mira.png' }, { name: 'Else', avatar: 'Else.png' }],
     name1: 'Kit',
-    chat: [{ is_user: false, mes: e2e ? `Hello. ${INSTRUCTION}` : 'Hello.' }],
+    // ?pics=2: a second picture in the first message and a second message with a picture that failed earlier.
+    chat: q.get('pics') === '2' ? [{ is_user: false, mes: `Hello. ${INSTRUCTION} And ${INSTRUCTION2}` }, { is_user: false, mes: `Later. ${FAILED}` }]
+        : [{ is_user: false, mes: e2e ? `Hello. ${INSTRUCTION}` : 'Hello.' }],
     chatMetadata: {},
     saveChat: async () => {},
     setExtensionPrompt() {},
@@ -90,7 +94,7 @@ const context = {
 };
 window.SillyTavern = { getContext: () => context };
 window.toastr = Object.fromEntries(['info', 'success', 'warning', 'error'].map(k => [k, (text) => console.log(`toast ${k}: ${text}`)]));
-document.getElementById('chat').innerHTML = `<div class="mes" mesid="0"><div class="extraMesButtons"></div><div class="mes_text">${context.chat[0].mes}</div></div>`;
+document.getElementById('chat').innerHTML = context.chat.map((m, i) => `<div class="mes" mesid="${i}"><div class="extraMesButtons"></div><div class="mes_text">${m.mes}</div></div>`).join('');
 </script>
 <script type="module">
 await import('../index.js');

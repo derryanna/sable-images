@@ -10,6 +10,7 @@ import { describeOutfit, describeProblem, updateOutfitInjection } from '../engin
 import { cropStage, askCrop } from './crop.js';
 import { openCharacters } from './characters-window.js';
 import { isWhole } from '../core/crop.js';
+import { openViewer } from './viewer.js';
 import { tr } from '../core/i18n.js';
 
 const WAND_ID = 'sable_images_wand';
@@ -243,6 +244,7 @@ function itemMenu(item, api) {
                 item.name = picked.trim(); changed(); api.rerender();
             },
         },
+        W.itemSrc(item) ? { label: tr('Посмотреть фото'), onclick: () => openViewer({ items: [{ src: W.itemSrc(item), caption: item.name || '', text: item.description || '' }] }) } : null,
         W.itemSrc(item) ? { label: tr('Обрезать'), onclick: () => cropItem(item, api) } : null,
         {
             label: tr('Переименовать'), onclick: async () => {

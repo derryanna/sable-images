@@ -13,6 +13,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // 64×64 grey PNG.
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsIvt2xDmNYJvYbACS/W8FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywKpDwF4FxYNTQAAAABJRU5ErkJggg==';
 const last = {};
+// /mock/mode?fail=429&slow=1500 makes the pretend service fail with that status or answer late; fail=0&slow=0 puts it back.
+const mode = { fail: 0, slow: 0 };
+let saved = 0;
 const json = (res, data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
 createServer(async (req, res) => {
@@ -22,15 +25,18 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/plugins/nai-vibe/refs') return json(res, [{ name: 'hero.png' }]);
     // A pretend picture service and a pretend tavern upload, for ?e2e=1: one picture drawn end to end.
     if (url.pathname === '/mock/last') return json(res, last);
+    if (url.pathname === '/mock/mode') { for (const k of ['fail', 'slow']) if (url.searchParams.has(k)) mode[k] = Number(url.searchParams.get(k)) || 0; return json(res, mode); }
     if (req.method === 'POST' && (url.pathname.startsWith('/mock/') || url.pathname === '/api/images/upload')) {
         let raw = ''; for await (const chunk of req) raw += chunk;
         let body = {}; try { body = JSON.parse(raw); } catch { /* form data */ }
-        if (url.pathname === '/api/images/upload') { last.upload = { format: body.format, folder: body.ch_name, bytes: String(body.image || '').length }; return json(res, { path: '/mock/saved.png' }); }
+        if (url.pathname === '/api/images/upload') { last.upload = { format: body.format, folder: body.ch_name, bytes: String(body.image || '').length }; return json(res, { path: `/mock/saved-${++saved}.png` }); }
         const content = body.messages?.[0]?.content || [];
         last.request = { path: url.pathname, model: body.model, text: content.find(c => c.type === 'text')?.text, images: content.filter(c => c.type === 'image_url').length };
+        if (mode.slow) await new Promise(r => setTimeout(r, mode.slow));
+        if (mode.fail) return json(res, { error: { message: 'the pretend service says no' } }, mode.fail);
         return json(res, { choices: [{ message: { images: [{ image_url: { url: `data:image/png;base64,${PNG}` } }] } }] });
     }
-    if (url.pathname === '/mock/saved.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); }
+    if (/^\/mock\/saved(-\d+)?\.png$/.test(url.pathname)) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(Buffer.from(PNG, 'base64')); }
     if (url.pathname.startsWith('/api/')) return json(res, { error: 'look-only page' }, 404);
     const file = normalize(join(ROOT, decodeURIComponent(url.pathname)));
     if (file !== ROOT && !file.startsWith(ROOT + sep)) { res.writeHead(403); return res.end(); }

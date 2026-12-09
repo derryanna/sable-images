@@ -9,6 +9,7 @@ import { pictureMimeOf } from '../core/wardrobe.js';
 import { characterRefs, listedNpcs, addNpc, removeNpc } from '../core/refs.js';
 import { sha256Hex, knownRefPath, rememberRefPath, forgetRefPath } from '../core/portraits.js';
 import { hasPicture } from '../core/names.js';
+import { openViewer } from './viewer.js';
 import { tr } from '../core/i18n.js';
 
 let afterChange = () => {};
@@ -73,6 +74,7 @@ function personRow({ who, ref, placeholder, sendKey, onRemove, api }) {
     const off = sendKey && s[sendKey] === false;
     const menu = [
         { label: src ? tr('Заменить портрет') : tr('Загрузить портрет'), onclick: () => uploadPortrait(ref, ref.name || who, api) },
+        src ? { label: tr('Посмотреть фото'), onclick: () => openViewer({ items: [{ src, caption: ref.name || who }] }) } : null,
         src ? { label: tr('Обрезать'), onclick: () => cropPortrait(ref, ref.name || who, api) } : null,
         // The file stays on disk: other characters and saved looks may use the same picture.
         src ? { label: tr('Убрать портрет'), onclick: () => { ref.imagePath = ''; ref.imageBase64 = ''; delete ref.imageData; save(); afterChange(); api.rerender(); } } : null,

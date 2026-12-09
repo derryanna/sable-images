@@ -6,6 +6,7 @@ import { connectionProblem, bindLegacyKey } from '../core/routes.js';
 import { characterRefs, planReferences, takeUsable } from '../core/refs.js';
 import { jobSettings } from '../core/profiles.js';
 import { decodeNumericEntities } from '../core/names.js';
+import { failure } from '../core/failures.js';
 import { buildDescription, outfitPromptPrefix, fullItem, partItems, collageGrid } from '../core/wardrobe.js';
 import {
     buildOpenAIChatRequest, buildOpenAIImagesRequest, buildGeminiRequest, buildAuthHeaders,
@@ -88,7 +89,7 @@ async function generateOpenAI(settings, { prompt, style, refs, tag }) {
     }
     if (!response.ok) throw await readFailure(response);
     const found = extractImageFromChatResponse(await response.json());
-    if (!found) throw new Error(tr('В ответе нет картинки'));
+    if (!found) throw failure(tr('В ответе нет картинки'), 'noimage');
     return /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
 }
 
@@ -98,7 +99,7 @@ async function generateGemini(settings, { prompt, style, refs, tag }) {
     const response = await robustFetch(req.url, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
     if (!response.ok) throw await readFailure(response);
     const found = extractGeminiImage(await response.json());
-    if (!found) throw new Error(tr('В ответе Gemini нет картинки'));
+    if (!found) throw failure(tr('В ответе Gemini нет картинки'), 'noimage');
     return found;
 }
 
@@ -113,7 +114,7 @@ export async function generateForTag(tag, { onStatus = null } = {}) {
     // send this prompt and these pictures to the newly chosen service.
     const settings = jobSettings(live);
     const problem = connectionProblem(settings);
-    if (problem) throw new Error(problem);
+    if (problem) throw failure(problem, 'setup');
 
     const cn = charName();
     let prompt = decodeNumericEntities(tag.prompt);

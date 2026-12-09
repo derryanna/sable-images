@@ -21,7 +21,7 @@ The menu is in English and Russian: it follows the language of your tavern, and 
 3. Make sure your preset tells the model to write picture instructions (see below).
 4. Send a message. A picture appears where the model placed the instruction.
 
-Every picture has its own redraw button, also when it came out broken.
+Every picture has its own redraw button, also when it came out broken. Tap a picture to see it on the whole screen: zoom, the words it was drawn from, arrows to the other pictures of the chat, save and redraw. While a picture is redrawn the old one stays in place; a picture that failed says what to do next.
 
 ## The picture instruction
 
@@ -62,7 +62,7 @@ Pictures that cost Anlas are drawn only after you turn on **Allow paid pictures 
 
 ## Not in yet
 
-These exist in SLAY Images and are not here: Naistera as a separate service with video, the «custom» request format, earlier pictures of the chat as extra references, a full-screen viewer, quality and size fields for GPT Image, a wardrobe for NPCs, the character library with several looks.
+These exist in SLAY Images and are not here: Naistera as a separate service with video, the «custom» request format, earlier pictures of the chat as extra references, quality and size fields for GPT Image, a wardrobe for NPCs, the character library with several looks.
 
 ## For developers
 
@@ -97,7 +97,7 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 3. В пресете должен быть промпт, который просит модель писать инструкции для картинок. Готовые промпты автора SLAY Images подходят как есть: <https://wewwaistyping.github.io/slayimagespromts/>
 4. Отправьте сообщение. Картинка появится там, где модель поставила инструкцию.
 
-У каждой картинки своя кнопка перерисовки, у сломанной тоже. Если картинки приходят из блока ExtBlocks, включите **ExtBlocks** в панели.
+У каждой картинки своя кнопка перерисовки, у сломанной тоже. Тап по картинке открывает её на весь экран: зум, описание, по которому она нарисована, стрелки к другим картинкам чата, сохранение и перерисовка. Пока картинка перерисовывается, старая остаётся на месте; картинка, которая не получилась, говорит, что делать дальше. Если картинки приходят из блока ExtBlocks, включите **ExtBlocks** в панели.
 
 ## Что умеет
 
@@ -126,7 +126,7 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 
 ## Пока нет
 
-Есть в SLAY Images, а здесь нет: Naistera отдельным сервисом с видео, формат запроса «custom», прошлые картинки чата как референсы, просмотр на весь экран, поля качества и размера для GPT Image, гардероб для NPC, библиотека персонажей с несколькими обликами.
+Есть в SLAY Images, а здесь нет: Naistera отдельным сервисом с видео, формат запроса «custom», прошлые картинки чата как референсы, поля качества и размера для GPT Image, гардероб для NPC, библиотека персонажей с несколькими обликами.
 
 ## Лицензия
 

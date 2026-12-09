@@ -198,9 +198,19 @@ export function currentSrc(fullMatch) {
     return decodeAttributeEntities(attribute(fullMatch, 'src')?.value || '');
 }
 
-/** The tag as stored for a picture that failed: marked, with the error picture as its src. */
-export function markFailed(fullMatch) {
-    return withSrc(clearFailed(fullMatch), ERROR_SRC).replace(/^<img\b/i, '<img data-iig-error="1"');
+/**
+ * The tag as stored for a picture that failed: marked, with the error picture as its src. The mark carries a short
+ * reason code (lower-case letters only) when one is known, so the card can say what to do after a reload.
+ */
+export function markFailed(fullMatch, code = '') {
+    const mark = /^[a-z]{1,12}$/.test(String(code)) ? code : '1';
+    return withSrc(clearFailed(fullMatch), ERROR_SRC).replace(/^<img\b/i, `<img data-iig-error="${mark}"`);
+}
+
+/** The reason code stored with a failed picture, or '' (also for the bare mark of older versions). */
+export function failedCode(fullMatch) {
+    const value = attribute(fullMatch, 'data-iig-error')?.value || '';
+    return /^[a-z]{1,12}$/.test(value) ? value : '';
 }
 
 /** The same tag without the failure mark: a picture drawn on a later try must not look failed after a reload. */

@@ -25,6 +25,38 @@ export async function findPictureTag(message, picture) {
     return found;
 }
 
+/**
+ * The batch for a message's own «redraw all» button. pictures = what is on screen, each { src, instruction, nth }:
+ * every one is looked up the way its own button would, and one stored instruction is counted once however many
+ * elements point at it. Stored instructions with no picture on screen (an old text marker) come after them, but only
+ * when every picture on screen was found in the stored text: otherwise one of them may be the same picture, and it
+ * would be drawn twice.
+ * Returns [{ tag, picture }]; picture is null for an instruction taken from the stored text alone.
+ */
+export async function collectPictureTags(message, pictures, { externalBlocks = false } = {}) {
+    const seen = new Set();
+    const out = [];
+    let allStored = true;
+    for (const [n, picture] of (pictures || []).entries()) {
+        const [tag] = await findPictureTag(message, picture);
+        if (!tag) continue;
+        const stored = tag.sourceKey === 'mes' || tag.sourceKey === 'extblocks';
+        if (!stored) allStored = false;
+        const key = stored ? `${tag.sourceKey}:${tag.index}` : `screen:${n}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ tag, picture });
+    }
+    if (!allStored) return out;
+    for (const tag of await parseMessageImageTags(message, { externalBlocks, forceAll: true })) {
+        const key = `${tag.sourceKey}:${tag.index}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ tag, picture: null });
+    }
+    return out;
+}
+
 const swap = (text, from, to) => (typeof text === 'string' ? text.replace(from, () => to) : text);
 
 /**
@@ -100,7 +132,7 @@ export function recordPathChange(moved, oldPath, newPath) {
     moved.set(oldPath, newPath);
 }
 
-const OWN_CLASSES = ['sbi-imgwrap', 'sbi-stylecap', 'sbi-ph', 'sbi-redo'];
+const OWN_CLASSES = ['sbi-imgwrap', 'sbi-stylecap', 'sbi-ph', 'sbi-redo', 'sbi-busy'];
 
 /**
  * From a batch of page changes: the added elements worth a look. Text nodes do not count, and neither do the
