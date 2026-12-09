@@ -4,6 +4,7 @@ import { ctx, getSettings, charName, slayWardrobeIsActive, log, toast } from '..
 import { outfitInjection, injectionDepth } from '../core/wardrobe.js';
 import { buildDescribeMessages, describeAnswerText, parseDescribeAnswer, customDescribePrompt } from '../core/describe.js';
 import { buildAuthHeaders, normalizeApiEndpoint, sortModelIds } from '../core/requests.js';
+import { tr } from '../core/i18n.js';
 
 const PROMPT_KEY = 'sable_images_outfit';
 
@@ -12,18 +13,19 @@ export function updateOutfitInjection() {
     try {
         const c = ctx();
         if (typeof c.setExtensionPrompt !== 'function') return;
-        // With SLAY's wardrobe on, it writes this note itself (even with its pictures off): two notes would contradict each other.
+        // With SLAY's wardrobe on and something worn there, it writes this note itself (even with its pictures off):
+        // two notes would contradict each other. An empty SLAY wardrobe writes nothing, so ours stays.
         const w = getSettings().wardrobe;
-        const text = slayWardrobeIsActive() ? '' : outfitInjection(w, charName());
+        const text = slayWardrobeIsActive(charName()) ? '' : outfitInjection(w, charName());
         c.setExtensionPrompt(PROMPT_KEY, text, 1, injectionDepth(w));
     } catch (e) { log('WARN', `outfit note not updated: ${e.message}`); }
 }
 
 /** Model ids of a connection ({ endpoint, apiKey }), likely image models first. Throws with a readable reason. */
 export async function fetchModelList(connection) {
-    if (!connection?.endpoint || !connection?.apiKey) throw new Error('У подключения нет адреса или ключа');
+    if (!connection?.endpoint || !connection?.apiKey) throw new Error(tr('У подключения нет адреса или ключа'));
     const r = await fetch(`${normalizeApiEndpoint(connection.endpoint)}/v1/models`, { headers: buildAuthHeaders(connection.apiKey) });
-    if (!r.ok) throw new Error(`Сервер ответил ${r.status}`);
+    if (!r.ok) throw new Error(tr(`Сервер ответил {0}`, r.status));
     const data = await r.json();
     return sortModelIds((data.data || data.models || []).map(m => m.id || String(m.name || '').replace(/^models\//, '')));
 }
@@ -36,11 +38,11 @@ export function tavernProfiles() {
 /** Why descriptions cannot be written right now; '' when they can. */
 export function describeProblem(settings = getSettings()) {
     const id = settings.wardrobe.describeProfileId;
-    if (!id) return 'Профиль для описаний не выбран: настройки, раздел «Гардероб».';
+    if (!id) return tr('Профиль для описаний не выбран: настройки, раздел «Гардероб».');
     const profile = tavernProfiles().find(p => p.id === id);
-    if (!profile) return 'Профиль подключения для описаний удалён: выберите другой в разделе «Гардероб».';
-    if (!profile.cc) return 'Профиль для описаний должен быть Chat Completion.';
-    if (typeof ctx().ConnectionManagerRequestService?.sendRequest !== 'function') return 'Эта версия таверны не умеет слать запросы через профили подключений.';
+    if (!profile) return tr('Профиль подключения для описаний удалён: выберите другой в разделе «Гардероб».');
+    if (!profile.cc) return tr('Профиль для описаний должен быть Chat Completion.');
+    if (typeof ctx().ConnectionManagerRequestService?.sendRequest !== 'function') return tr('Эта версия таверны не умеет слать запросы через профили подключений.');
     return '';
 }
 
@@ -55,15 +57,15 @@ export async function describeOutfit(base64, category) {
     const w = settings.wardrobe;
     const customPrompt = customDescribePrompt(w, category);
     const { messages, maxTokens } = buildDescribeMessages({ base64, category, promptStyle: w.describePromptStyle, customPrompt });
-    toast('info', 'Описываю одежду…', 2500);
+    toast('info', tr('Описываю одежду…'), 2500);
     try {
         const result = await ctx().ConnectionManagerRequestService.sendRequest(w.describeProfileId, messages, maxTokens, { stream: false, extractData: true, includePreset: false });
         const { text, name } = parseDescribeAnswer(describeAnswerText(result), category, w.describePromptStyle, !!customPrompt);
-        if (!text) throw new Error('модель вернула пустой ответ');
+        if (!text) throw new Error(tr('модель вернула пустой ответ'));
         return { text, name };
     } catch (e) {
         log('WARN', `describe failed: ${e?.message || e}`);
-        toast('warning', `Не получилось описать: ${e?.message || e}`, 5000);
+        toast('warning', tr(`Не получилось описать: {0}`, e?.message || e), 5000);
         return null;
     }
 }

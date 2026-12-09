@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n.js';
 // Small DOM helpers shared by the three screens. No innerHTML with data: text always goes in as text nodes.
 
 /** h('div', { class: 'x', onclick: fn, dataset: { a: 1 } }, child, 'text', [more]) */
@@ -91,8 +92,8 @@ export function openWindow({ id, title, build, menu = null, onclose = null }) {
     };
     const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.sbi-menu')) api.close(); };
     const head = h('div', { class: 'sbi-winhead' }, h('b', {}, title),
-        menu ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': 'Ещё', title: 'Ещё', onclick: (e) => openMenu(e.currentTarget, menu(api)) }, '⋯') : null,
-        h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': 'Закрыть', title: 'Закрыть', onclick: () => api.close() }, '✕'));
+        menu ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Ещё'), title: tr('Ещё'), onclick: (e) => openMenu(e.currentTarget, menu(api)) }, '⋯') : null,
+        h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: () => api.close() }, '✕'));
     const overlay = h('div', { class: 'sbi sbi-overlay', id, onclick: (e) => { if (e.target === overlay) api.close(); } },
         h('div', { class: 'sbi-win', role: 'dialog', 'aria-label': title }, head, body));
     document.body.appendChild(overlay);

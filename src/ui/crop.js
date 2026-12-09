@@ -2,6 +2,7 @@
 
 import { h } from './dom.js';
 import { WHOLE, moveBox, resizeBox, isWhole, cropRect } from '../core/crop.js';
+import { tr } from '../core/i18n.js';
 
 /**
  * A picture with a frame over it and a «Целиком» button under it.
@@ -16,7 +17,7 @@ export function cropStage(src) {
     const frame = h('div', { class: 'sbi-crop-frame' }, knobs);
     const pic = h('div', { class: 'sbi-crop-pic' }, img, shades, frame);
     const size = h('span', { class: 'sbi-crop-size' });
-    const whole = h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { box = { ...WHOLE }; paint(); } }, 'Целиком');
+    const whole = h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { box = { ...WHOLE }; paint(); } }, tr('Целиком'));
     const el = h('div', { class: 'sbi-crop' }, h('div', { class: 'sbi-crop-stage' }, pic), h('div', { class: 'sbi-crop-row' }, size, whole));
 
     const pc = (v) => `${v * 100}%`;
@@ -28,9 +29,9 @@ export function cropStage(src) {
         Object.assign(shades[3].style, { left: pc(box.x + box.w), top: pc(box.y), width: pc(1 - box.x - box.w), height: pc(box.h) });
         const full = isWhole(box);
         whole.disabled = full;
-        if (full || !img.naturalWidth) { size.textContent = 'Вся картинка'; return; }
+        if (full || !img.naturalWidth) { size.textContent = tr('Вся картинка'); return; }
         const r = cropRect(box, img.naturalWidth, img.naturalHeight);
-        size.textContent = `Кусок ${r.sw} × ${r.sh}`;
+        size.textContent = tr(`Кусок {0} × {1}`, r.sw, r.sh);
     }
 
     pic.addEventListener('pointerdown', (e) => {

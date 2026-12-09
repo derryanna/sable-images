@@ -13,6 +13,7 @@ import {
 } from '../core/requests.js';
 import { loadImage } from '../st/files.js';
 import { generateNovelAI } from './novelai.js';
+import { tr } from '../core/i18n.js';
 
 /** Separate pieces glued into one picture (the collage experiment). Bare base64 or null. */
 export async function buildCollage(items) {
@@ -87,7 +88,7 @@ async function generateOpenAI(settings, { prompt, style, refs, tag }) {
     }
     if (!response.ok) throw await readFailure(response);
     const found = extractImageFromChatResponse(await response.json());
-    if (!found) throw new Error('В ответе нет картинки');
+    if (!found) throw new Error(tr('В ответе нет картинки'));
     return /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
 }
 
@@ -97,7 +98,7 @@ async function generateGemini(settings, { prompt, style, refs, tag }) {
     const response = await robustFetch(req.url, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
     if (!response.ok) throw await readFailure(response);
     const found = extractGeminiImage(await response.json());
-    if (!found) throw new Error('В ответе Gemini нет картинки');
+    if (!found) throw new Error(tr('В ответе Gemini нет картинки'));
     return found;
 }
 
@@ -137,7 +138,7 @@ export async function generateForTag(tag, { onStatus = null } = {}) {
     let lastError;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-            onStatus?.(attempt > 0 ? `Рисую (повтор ${attempt}/${maxRetries})…` : 'Рисую…');
+            onStatus?.(attempt > 0 ? tr(`Рисую (повтор {0}/{1})…`, attempt, maxRetries) : tr('Рисую…'));
             if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings);
             const dataUrl = settings.apiType === 'gemini'
                 ? await generateGemini(settings, { prompt, style, refs, tag })
@@ -148,7 +149,7 @@ export async function generateForTag(tag, { onStatus = null } = {}) {
             log('ERROR', `attempt ${attempt + 1} failed: ${error.message}`);
             if (!isRetryableError(error) || attempt === maxRetries) break;
             const delay = baseDelay * Math.pow(2, attempt);
-            onStatus?.(`Повтор через ${Math.round(delay / 1000)} с…`);
+            onStatus?.(tr(`Повтор через {0} с…`, Math.round(delay / 1000)));
             await new Promise(r => setTimeout(r, delay));
         }
     }

@@ -93,9 +93,21 @@ export function convertSlayV3Wardrobe(sw) {
     return sw;
 }
 
-/** Is SLAY's outfit note in the chat: its wardrobe code is loaded and its wardrobe is on (its picture switch does not matter). */
-export function slayWardrobeNoteOn(store, slayLoaded) {
-    return Boolean(slayLoaded) && store?.[SLAY_WARDROBE_KEY]?.wardrobeEnabled !== false;
+/** Does SLAY have anything on for this character: any slot of either figure holds an item id. */
+export function slayWearsSomething(store, charName) {
+    const co = store?.[SLAY_WARDROBE_KEY]?.activeOutfits?.[charName];
+    if (!co || typeof co !== 'object') return false;
+    return [co.bot, co.user].some(side => (typeof side === 'string' ? Boolean(side) : Object.values(side || {}).some(Boolean)));
+}
+
+/**
+ * Is SLAY's outfit note in the chat: its wardrobe code is loaded and its wardrobe is on (its picture switch
+ * does not matter). With a character name it also has to wear something there: an empty SLAY wardrobe
+ * writes an empty note, and this extension's own note must not be dropped for it.
+ */
+export function slayWardrobeNoteOn(store, slayLoaded, charName) {
+    if (!slayLoaded || store?.[SLAY_WARDROBE_KEY]?.wardrobeEnabled === false) return false;
+    return charName === undefined ? true : slayWearsSomething(store, charName);
 }
 
 /**

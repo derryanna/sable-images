@@ -9,6 +9,7 @@ import { normalizeApiEndpoint, buildAuthHeaders, extractImageFromChatResponse, w
 import { naiVia, naisteraBaseFrom, naiRefsBlockedReason, naisteraAutoSize, NAISTERA_BASE } from '../core/routes.js';
 import { characterRefs, naiPortraitSources, keepOnServer } from '../core/refs.js';
 import { fullItem } from '../core/wardrobe.js';
+import { tr } from '../core/i18n.js';
 
 export const NAI_VIBE_API = '/api/plugins/nai-vibe';
 export { NAISTERA_BASE };
@@ -149,7 +150,7 @@ async function collectPortraitRefs(prompt, instr, settings, room) {
         if (out.length >= room) break;
         if (d.kind === 'outfit') {
             const item = fullItem(w, cn, d.who);
-            if (item) await push(await refBase64(item), 'costume', `${d.name}: одежда`);
+            if (item) await push(await refBase64(item), 'costume', tr(`{0}: одежда`, d.name));
         } else await push(await refBase64(d.ref), 'character', d.name);
     }
     return out;
@@ -157,7 +158,7 @@ async function collectPortraitRefs(prompt, instr, settings, room) {
 
 async function failText(response, label) {
     const text = await response.text().catch(() => '');
-    return `${label} (${response.status}): ${text || response.statusText || 'генерация не удалась'}`;
+    return `${label} (${response.status}): ${text || response.statusText || tr('генерация не удалась')}`;
 }
 
 /**
@@ -194,41 +195,41 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     const styleLabel = nl.naiStyleLabel(settings, model);
     const quality = settings.novelaiQuality !== false;
     const common = { styleTags, styleSuffix: look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
-    const dropped = [look.vibes.length ? 'вайбы' : '', (nl.activeNaiPreciseRefs(settings).length || settings.novelaiPortraitRefs) ? 'референсы' : ''].filter(Boolean).join(' и ');
+    const dropped = [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || settings.novelaiPortraitRefs) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
 
     if (via === 'naistera') {
-        if (!settings.apiKey) throw new Error('NovelAI через Naistera: вставьте токен Naistera в поле «Ключ»');
+        if (!settings.apiKey) throw new Error(tr('NovelAI через Naistera: вставьте токен Naistera в поле «Ключ»'));
         // «Auto» size: the block's own ratio, not the NovelAI size bucket it was rounded to.
         const body = nc.buildNaisteraNaiBody(instr, { ...common, ...(naisteraAutoSize(settings, instr.aspectRatio, tag.aspectRatio || '1:1') || {}) });
-        if (dropped) warnOnce(`naistera:${dropped}`, `Через Naistera ${dropped} не отправляются`);
+        if (dropped) warnOnce(`naistera:${dropped}`, tr(`Через Naistera {0} не отправляются`, dropped));
         log('INFO', `NovelAI (Naistera): model=${body.model}, ${body.aspect_ratio}, steps=${body.steps}, style=${styleLabel}`);
         const base = naisteraBase(settings);
         let response;
         try {
             response = await robustFetch(`${base}/api/generate`, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
-        } catch (e) { throw new Error(`NovelAI через Naistera: ${base} не ответил (сеть / CORS). ${e?.message || ''}`.trim()); }
-        if (!response.ok) throw new Error(await failText(response, 'NovelAI через Naistera'));
+        } catch (e) { throw new Error(tr(`NovelAI через Naistera: {0} не ответил (сеть / CORS). {1}`, base, e?.message || '').trim()); }
+        if (!response.ok) throw new Error(await failText(response, tr('NovelAI через Naistera')));
         const result = await response.json();
-        if (!result?.data_url) throw new Error('NovelAI через Naistera: в ответе нет картинки');
+        if (!result?.data_url) throw new Error(tr('NovelAI через Naistera: в ответе нет картинки'));
         return { dataUrl: await withBubbles(result.data_url, instr), styleLabel };
     }
 
     if (via === 'proxy') {
         const endpoint = normalizeApiEndpoint(String(settings.endpoint || '').trim().replace(/\/+$/, '').replace(/\/(images\/generations|chat\/completions)$/i, ''));
-        if (!endpoint || !settings.apiKey) throw new Error('NovelAI через прокси: заполните адрес и ключ');
+        if (!endpoint || !settings.apiKey) throw new Error(tr('NovelAI через прокси: заполните адрес и ключ'));
         const body = nc.buildNaiProxyBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed });
-        if (dropped) warnOnce(`proxy:${dropped}`, `Через прокси ${dropped} не отправляются`);
+        if (dropped) warnOnce(`proxy:${dropped}`, tr(`Через прокси {0} не отправляются`, dropped));
         log('INFO', `NovelAI (proxy): model=${body.model}, ${body.size}, steps=${body.steps}, style=${styleLabel}`);
         const response = await robustFetch(`${endpoint}/v1/images/generations`, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
-        if (!response.ok) throw new Error(await failText(response, 'NovelAI через прокси'));
+        if (!response.ok) throw new Error(await failText(response, tr('NovelAI через прокси')));
         const found = extractImageFromChatResponse(await response.json());
-        if (!found) throw new Error('NovelAI через прокси: в ответе нет картинки');
+        if (!found) throw new Error(tr('NovelAI через прокси: в ответе нет картинки'));
         const dataUrl = /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
         return { dataUrl: await withBubbles(dataUrl, instr), styleLabel };
     }
 
     // The own account.
-    if (!viaPlugin && look.vibes.length) warnOnce('novibes', 'Серверный плагин nai-vibe не установлен: вайбы пропущены');
+    if (!viaPlugin && look.vibes.length) warnOnce('novibes', tr('Серверный плагин nai-vibe не установлен: вайбы пропущены'));
     if (viaPlugin && look.missing.length) log('WARN', `NovelAI: vibes missing on the server: ${look.missing.join(', ')}`);
     const body = nc.buildNaiPluginBody(instr, {
         ...common, vibes: viaPlugin ? look.vibes : [], scheduler: params.scheduler, seed: params.seed,
@@ -241,21 +242,21 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     if (preciseRefs.length || settings.novelaiPortraitRefs) {
         const why = naiRefsBlockedReason({ viaPlugin, modelTakesRefs: nl.naiSupportsPreciseRefs(model), allowAnlas: params.allowAnlas });
         // Either source asked for (the list or the automatic portraits) and blocked: say so once.
-        if (why) warnOnce(`refs:${why}`, `Референсы пропущены: ${why}`);
+        if (why) warnOnce(`refs:${why}`, tr(`Референсы пропущены: {0}`, why));
         else if (preciseRefs.length) body.precise_refs = preciseRefs;
     }
     if (!viaPlugin && body.characters.length) {
         // SillyTavern's own endpoint has no character slots: fold them into the prompt so nothing is lost.
         body.prompt = [body.prompt, ...body.characters.map(c => c.prompt)].join(', ');
-        warnOnce('nochars', 'Серверный плагин nai-vibe не установлен: персонажи склеены в один промпт');
+        warnOnce('nochars', tr('Серверный плагин nai-vibe не установлен: персонажи склеены в один промпт'));
     }
     log('INFO', `NovelAI (${viaPlugin ? 'nai-vibe' : 'ST'}): model=${model}${look.fromBlock ? ' (from block)' : ''}, ${width}x${height}, steps=${body.steps}, style=${styleLabel}, chars=${body.characters.length}, vibes=${body.vibes.length}, refs=${body.precise_refs?.length || 0}`);
     const response = await robustFetch(viaPlugin ? `${NAI_VIBE_API}/generate` : '/api/novelai/generate-image', { method: 'POST', headers: headers(), body: JSON.stringify(body) });
     if (!response.ok) {
-        if (!viaPlugin && response.status === 400) throw new Error('NovelAI: токен не найден в таверне. Вставьте его в API Connections → NovelAI и нажмите Connect.');
+        if (!viaPlugin && response.status === 400) throw new Error(tr('NovelAI: токен не найден в таверне. Вставьте его в API Connections → NovelAI и нажмите Connect.'));
         throw new Error(await failText(response, 'NovelAI'));
     }
     const b64 = await response.text();
-    if (!b64) throw new Error('NovelAI вернул пустой ответ');
+    if (!b64) throw new Error(tr('NovelAI вернул пустой ответ'));
     return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel };
 }

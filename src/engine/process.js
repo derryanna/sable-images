@@ -7,6 +7,7 @@ import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isL
 import { rememberStyle, styleLabelFor } from '../core/captions.js';
 import { generateForTag } from './generate.js';
 import { h } from '../ui/dom.js';
+import { tr } from '../core/i18n.js';
 
 const COOLDOWN_MS = 5000;
 const processing = new Set();
@@ -18,14 +19,14 @@ const messageElement = (messageId) => document.querySelector(`#chat .mes[mesid="
 const instructionOf = (el) => decodeAttributeEntities(el.getAttribute('data-iig-instruction') || '');
 
 function loadingPlaceholder() {
-    const label = h('span', { class: 'sbi-ph-label' }, 'Рисую…');
+    const label = h('span', { class: 'sbi-ph-label' }, tr('Рисую…'));
     const timer = h('span', { class: 'sbi-ph-timer' });
     const el = h('div', { class: 'sbi sbi-ph', role: 'status' }, h('span', { class: 'sbi-spin', 'aria-hidden': 'true' }), label, timer);
     const start = Date.now(), limit = Math.floor(FETCH_TIMEOUT / 1000);
     const tick = () => {
         if (!el.isConnected && Date.now() - start > 2000) { clearInterval(el._timer); return; }
         const s = Math.floor((Date.now() - start) / 1000);
-        timer.textContent = s >= limit ? '(слишком долго)' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        timer.textContent = s >= limit ? tr('(слишком долго)') : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     };
     el._timer = setInterval(tick, 1000);
     tick();
@@ -38,7 +39,7 @@ function loadingPlaceholder() {
 function errorPlaceholder(text, instruction) {
     const el = h('div', { class: 'sbi sbi-ph sbi-ph-error', role: 'alert' },
         h('span', { class: 'sbi-ph-label', title: text }, String(text).slice(0, 180)),
-        h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: (e) => { e.preventDefault(); e.stopPropagation(); redrawPicture(el); } }, 'Ещё раз'));
+        h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: (e) => { e.preventDefault(); e.stopPropagation(); redrawPicture(el); } }, tr('Ещё раз')));
     if (instruction) el.setAttribute('data-iig-instruction', instruction);
     return el;
 }
@@ -126,7 +127,7 @@ async function drawTag(job, tag, slot, index) {
     const oldPath = currentSrc(markup);
     try {
         const { dataUrl, styleLabel } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t) });
-        slot.setLabel('Сохраняю…');
+        slot.setLabel(tr('Сохраняю…'));
         const path = await saveGenerated(dataUrl, imageFolder());
         try {
             const c = ctx();
@@ -139,7 +140,7 @@ async function drawTag(job, tag, slot, index) {
             replacePathInMessage(message, oldPath, path, { swipeId });
         }
         liveSpot(job, tag, slot)?.replaceWith(imageElement(path, markup, tag.prompt));
-        if (total > 1) toast('success', `Картинка ${index + 1} из ${total} готова`, 2000);
+        if (total > 1) toast('success', tr(`Картинка {0} из {1} готова`, index + 1, total), 2000);
         return true;
     } catch (error) {
         log('ERROR', `picture ${index + 1} failed: ${error.message}`);
@@ -152,7 +153,7 @@ async function drawTag(job, tag, slot, index) {
             if (!isLiveImagePath(oldPath)) {
                 replaceTagInMessageSource(message, tag, markFailed(markup), { swipeId });
             }
-            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(`Не получилось: ${error.message}`, decodeAttributeEntities(instructionAttribute(markup))));
+            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(tr(`Не получилось: {0}`, error.message), decodeAttributeEntities(instructionAttribute(markup))));
         }
         toast('error', error.message, 6000);
         return false;
@@ -182,7 +183,7 @@ export async function processMessage(messageId, { force = false, only = null } =
     try {
         const tags = only ? await findPictureTag(message, only)
             : await parseMessageImageTags(message, { externalBlocks: settings.externalBlocks === true, forceAll: force, fileExists: force ? null : fileExists });
-        if (!tags.length) { if (only) toast('info', 'У этой картинки нет инструкции'); return; }
+        if (!tags.length) { if (only) toast('info', tr('У этой картинки нет инструкции')); return; }
         const mesEl = (only?.el?.isConnected ? only.el.closest('.mes') : null) || messageElement(messageId);
         const textEl = mesEl?.querySelector('.mes_text');
         if (!textEl) return;
@@ -202,8 +203,8 @@ export async function processMessage(messageId, { force = false, only = null } =
 
 /** A picture's own button, on the picture or on its error card: the same checks as the message's button. */
 function redrawPicture(el) {
-    if (!getSettings().enabled) { toast('info', 'Картинки выключены в настройках'); return; }
-    if (slayIsRunning()) { toast('info', 'Сейчас рисует SLAY Images: выключите одно из двух расширений'); return; }
+    if (!getSettings().enabled) { toast('info', tr('Картинки выключены в настройках')); return; }
+    if (slayIsRunning()) { toast('info', tr('Сейчас рисует SLAY Images: выключите одно из двух расширений')); return; }
     const mesEl = el.closest('.mes');
     const messageId = Number(mesEl?.getAttribute('mesid') ?? NaN);
     if (!Number.isInteger(messageId)) return;
@@ -261,7 +262,7 @@ export function addPictureButtons(root = document.getElementById('chat'), { reco
             if (ours && !busy) {
                 const wrap = img.closest('.sbi-imgwrap');
                 if (wrap?.nextElementSibling?.classList.contains('sbi-stylecap')) wrap.nextElementSibling.remove();
-                (wrap || img).replaceWith(errorPlaceholder(state === 'error' ? 'Картинка не нарисована' : 'Рисование прервалось', img.getAttribute('data-iig-instruction') || ''));
+                (wrap || img).replaceWith(errorPlaceholder(state === 'error' ? tr('Картинка не нарисована') : tr('Рисование прервалось'), img.getAttribute('data-iig-instruction') || ''));
                 continue;
             }
         }
@@ -270,7 +271,7 @@ export function addPictureButtons(root = document.getElementById('chat'), { reco
         const wrap = h('span', { class: 'sbi-imgwrap' });
         img.before(wrap);
         wrap.append(img, h('button', {
-            type: 'button', class: 'sbi-redo', title: 'Перерисовать эту картинку', 'aria-label': 'Перерисовать эту картинку',
+            type: 'button', class: 'sbi-redo', title: tr('Перерисовать эту картинку'), 'aria-label': tr('Перерисовать эту картинку'),
             onclick: (e) => { e.preventDefault(); e.stopPropagation(); redrawPicture(img); },
         }, h('i', { class: 'fa-solid fa-rotate', 'aria-hidden': 'true' })));
         syncStyleCaption(wrap, img);
@@ -313,10 +314,10 @@ export function addRedrawButton(mesEl, messageId) {
     const text = `${message.mes || ''}${message.extra?.extblocks || ''}`;
     if (!text.includes('data-iig-instruction') && !text.includes('[IMG:')) return;
     bar.appendChild(h('div', {
-        class: 'mes_button sbi-redraw fa-solid fa-images interactable', title: 'Перерисовать картинки', tabIndex: 0, role: 'button',
+        class: 'mes_button sbi-redraw fa-solid fa-images interactable', title: tr('Перерисовать картинки'), tabIndex: 0, role: 'button',
         onclick: async () => {
-            if (!getSettings().enabled) { toast('info', 'Картинки выключены в настройках'); return; }
-            if (slayIsRunning()) { toast('info', 'Сейчас рисует SLAY Images: выключите одно из двух расширений'); return; }
+            if (!getSettings().enabled) { toast('info', tr('Картинки выключены в настройках')); return; }
+            if (slayIsRunning()) { toast('info', tr('Сейчас рисует SLAY Images: выключите одно из двух расширений')); return; }
             await processMessage(messageId, { force: true });
         },
     }));

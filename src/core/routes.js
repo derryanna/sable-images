@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Which route a picture takes and which rows of the panel make sense for it. Pure.
 
 export const NAI_MODELS = Object.freeze([
@@ -9,12 +10,12 @@ export const NAI_MODELS = Object.freeze([
 ]);
 
 export const NAI_ROUTES = Object.freeze([
-    { id: 'account', name: 'Аккаунт', summary: 'мой аккаунт' },
-    { id: 'proxy', name: 'Прокси', summary: 'прокси' },
+    { id: 'account', name: tr('Аккаунт'), summary: tr('мой аккаунт') },
+    { id: 'proxy', name: tr('Прокси'), summary: tr('прокси') },
     { id: 'naistera', name: 'Naistera', summary: 'Naistera' },
 ]);
 
-export const API_NAMES = Object.freeze({ novelai: 'NovelAI', openai: 'OpenAI-совместимый', gemini: 'Gemini' });
+export const API_NAMES = Object.freeze({ novelai: 'NovelAI', openai: tr('OpenAI-совместимый'), gemini: 'Gemini' });
 
 export function naiVia(settings = {}) {
     return settings.novelaiVia === 'proxy' || settings.novelaiVia === 'naistera' ? settings.novelaiVia : 'account';
@@ -152,13 +153,13 @@ export function rebindAfterAddress(settings, before) {
     return true;
 }
 
-export const KEY_MISMATCH_TEXT = 'Ключ был введён для другого способа или адреса и сюда не уходит: вставьте ключ для этого подключения.';
+export const KEY_MISMATCH_TEXT = tr('Ключ был введён для другого способа или адреса и сюда не уходит: вставьте ключ для этого подключения.');
 
 /** Why NovelAI Precise References cannot go out, '' when they can. */
 export function naiRefsBlockedReason({ viaPlugin, modelTakesRefs, allowAnlas }) {
-    if (!viaPlugin) return 'нет серверного плагина nai-vibe';
-    if (!modelTakesRefs) return 'эта модель их не принимает';
-    if (!allowAnlas) return 'не разрешены платные картинки (Anlas)';
+    if (!viaPlugin) return tr('нет серверного плагина nai-vibe');
+    if (!modelTakesRefs) return tr('эта модель их не принимает');
+    if (!allowAnlas) return tr('не разрешены платные картинки (Anlas)');
     return '';
 }
 
@@ -179,10 +180,10 @@ export function naisteraAutoSize(settings = {}, blockRatio = null, fallbackRatio
 export function connectionProblem(settings = {}) {
     const api = settings.apiType;
     const rows = visibleRows(settings);
-    if (api !== 'novelai' && api !== 'openai' && api !== 'gemini') return 'Этот способ рисования сюда пока не перенесён: выберите другой в «Подключении».';
-    if (rows.address && !String(settings.endpoint || '').trim()) return 'Заполните адрес в «Подключении».';
-    if (rows.key && !String(settings.apiKey || '').trim()) return 'Заполните ключ в «Подключении».';
+    if (api !== 'novelai' && api !== 'openai' && api !== 'gemini') return tr('Этот способ рисования сюда пока не перенесён: выберите другой в «Подключении».');
+    if (rows.address && !String(settings.endpoint || '').trim()) return tr('Заполните адрес в «Подключении».');
+    if (rows.key && !String(settings.apiKey || '').trim()) return tr('Заполните ключ в «Подключении».');
     if (rows.key && !keyUsable(settings)) return KEY_MISMATCH_TEXT;
-    if (rows.connModel && !String(settings.model || '').trim()) return 'Выберите модель в «Подключении».';
+    if (rows.connModel && !String(settings.model || '').trim()) return tr('Выберите модель в «Подключении».');
     return '';
 }

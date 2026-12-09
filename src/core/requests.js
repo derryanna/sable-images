@@ -1,6 +1,7 @@
 // Request bodies and response parsing for OpenAI-compatible and Gemini image routes. Pure.
 
 import { maxGenerationRefs } from './routes.js';
+import { tr } from './i18n.js';
 
 export const VALID_ASPECT_RATIOS = Object.freeze(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
 export const VALID_IMAGE_SIZES = Object.freeze(['1K', '2K', '4K']);
@@ -21,8 +22,8 @@ export function sanitizeApiKey(raw) {
 
 export function buildAuthHeaders(apiKey, extra = {}) {
     const key = sanitizeApiKey(apiKey);
-    if (!key) throw new Error('Ключ не задан');
-    if (!/^[\x20-\x7E]+$/.test(key)) throw new Error('В ключе есть недопустимые символы (кириллица или невидимый юникод из буфера). Очистите поле и вставьте ключ заново.');
+    if (!key) throw new Error(tr('Ключ не задан'));
+    if (!/^[\x20-\x7E]+$/.test(key)) throw new Error(tr('В ключе есть недопустимые символы (кириллица или невидимый юникод из буфера). Очистите поле и вставьте ключ заново.'));
     return { Authorization: `Bearer ${key}`, ...extra };
 }
 
@@ -205,14 +206,14 @@ const UPLOAD_FORMATS = { jpeg: 'jpg', jpg: 'jpg', pjpeg: 'jpg', jfif: 'jpg', png
 export const UPLOAD_ALLOWED = new Set(['jpg', 'png', 'webp', 'gif']);
 
 export function parseImageDataUrl(dataUrl) {
-    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) throw new Error('Ответ не похож на картинку');
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) throw new Error(tr('Ответ не похож на картинку'));
     const comma = dataUrl.indexOf(',');
-    if (comma <= 5) throw new Error('Картинка пришла в непонятном виде');
+    if (comma <= 5) throw new Error(tr('Картинка пришла в непонятном виде'));
     const meta = dataUrl.slice(5, comma).split(';').map(s => s.trim()).filter(Boolean);
     const mimeType = (meta[0] || '').toLowerCase();
     const base64Data = dataUrl.slice(comma + 1).trim();
-    if (!mimeType.startsWith('image/')) throw new Error(`Пришла не картинка: ${mimeType}`);
-    if (!meta.some(p => p.toLowerCase() === 'base64') || !base64Data) throw new Error('Картинка пришла пустой');
+    if (!mimeType.startsWith('image/')) throw new Error(tr(`Пришла не картинка: {0}`, mimeType));
+    if (!meta.some(p => p.toLowerCase() === 'base64') || !base64Data) throw new Error(tr('Картинка пришла пустой'));
     const subtype = mimeType.slice('image/'.length);
     return { mimeType, subtype, normalizedFormat: UPLOAD_FORMATS[subtype] || subtype, base64Data };
 }

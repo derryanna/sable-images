@@ -93,9 +93,9 @@ export function slayIsRunning() {
     return Boolean(globalThis.slayWardrobe) && ctx().extensionSettings?.[SLAY_IMAGE_KEY]?.enabled !== false;
 }
 
-/** SLAY's wardrobe writing its own outfit note, whatever its picture switch says. */
-export function slayWardrobeIsActive() {
-    return slayWardrobeNoteOn(ctx().extensionSettings, globalThis.slayWardrobe);
+/** SLAY's wardrobe writing its own outfit note, whatever its picture switch says. With a name: only when it wears something there. */
+export function slayWardrobeIsActive(name) {
+    return slayWardrobeNoteOn(ctx().extensionSettings, globalThis.slayWardrobe, name);
 }
 
 /** Popup content as text: names from imports or models must never become page markup. */

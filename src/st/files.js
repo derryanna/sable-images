@@ -4,6 +4,7 @@ import { headers, log } from './host.js';
 import { parseImageDataUrl, withImageMime, hasImageSignature, UPLOAD_ALLOWED } from '../core/requests.js';
 import { pictureMimeOf } from '../core/wardrobe.js';
 import { cropRect } from '../core/crop.js';
+import { tr } from '../core/i18n.js';
 
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 export const FETCH_TIMEOUT = IS_IOS ? 180000 : 300000;
@@ -66,7 +67,7 @@ export function loadImage(src) {
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error('Картинка не открылась'));
+        img.onerror = () => reject(new Error(tr('Картинка не открылась')));
         img.src = src;
     });
 }
@@ -98,7 +99,7 @@ export async function refBase64(ref) {
 /** Shrink to fit `maxDim` and re-encode; with `box` (shares of the picture) only that piece is kept. Returns bare base64. */
 export async function resizeToBase64(src, maxDim = 768, mime = 'image/jpeg', quality = 0.85, box = null) {
     const img = await loadImage(src);
-    if (!img.naturalWidth || !img.naturalHeight) throw new Error('Пустая картинка');
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error(tr('Пустая картинка'));
     const { sx, sy, sw, sh } = cropRect(box, img.naturalWidth, img.naturalHeight);
     const k = Math.min(1, maxDim / Math.max(sw, sh));
     const c = document.createElement('canvas');
@@ -118,12 +119,12 @@ export async function uploadImage({ base64, format = 'png', folder, filename }) 
     if (!r.ok) {
         const raw = await r.text().catch(() => '');
         let msg = raw; try { const j = JSON.parse(raw); msg = j.error || j.detail || raw; } catch { /* plain text */ }
-        throw new Error(msg || `Не удалось сохранить (${r.status})`);
+        throw new Error(msg || tr(`Не удалось сохранить ({0})`, r.status));
     }
     let path = '';
     try { path = (await r.json())?.path; } catch { /* not JSON: no path */ }
     // An answer without a path must stop here: written into a message it would become src="undefined".
-    if (typeof path !== 'string' || !path.trim()) throw new Error('Сервер не вернул путь к сохранённой картинке');
+    if (typeof path !== 'string' || !path.trim()) throw new Error(tr('Сервер не вернул путь к сохранённой картинке'));
     return path;
 }
 
@@ -165,12 +166,12 @@ export async function urlToDataUrl(url) {
         log('WARN', `picture download failed (${e.message}), loading it as a picture`);
         return await imageToDataUrl(url);
     }
-    if (!r.ok) throw new Error(`Не удалось скачать картинку (${r.status})`);
+    if (!r.ok) throw new Error(tr(`Не удалось скачать картинку ({0})`, r.status));
     // Some proxies send the file without a type; the bytes are still a picture.
     const dataUrl = withImageMime(await blobToDataUrl(await r.blob()));
     // Bytes that do not start like a known picture must at least open as one: a page or an error text is not saved as a file.
     if (!hasImageSignature(dataUrl)) {
-        try { await loadImage(dataUrl); } catch { throw new Error('По ссылке пришла не картинка'); }
+        try { await loadImage(dataUrl); } catch { throw new Error(tr('По ссылке пришла не картинка')); }
     }
     return dataUrl;
 }
@@ -178,7 +179,7 @@ export async function urlToDataUrl(url) {
 function imageToDataUrl(url) {
     return new Promise((resolve, reject) => {
         const img = new Image();
-        const fail = () => { clearTimeout(timer); reject(new Error('Не удалось скачать картинку')); };
+        const fail = () => { clearTimeout(timer); reject(new Error(tr('Не удалось скачать картинку'))); };
         const timer = setTimeout(() => { img.onload = img.onerror = null; img.src = ''; fail(); }, FETCH_TIMEOUT);
         img.crossOrigin = 'anonymous';
         img.onerror = fail;

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Settings shape and defaults. Pure: no browser, no SillyTavern.
 // Field names of the picture settings match the ones nai-library.js / nai-comics.js read,
 // so the reused modules work on this object unchanged.
@@ -36,7 +37,7 @@ export const WARDROBE_DEFAULTS = Object.freeze({
 });
 
 // Name of the saved picture connection the first versions made out of SLAY's describer address and key.
-export const LEGACY_DESCRIBER_PROFILE = 'Описания (из SLAY)';
+export const LEGACY_DESCRIBER_PROFILE = tr('Описания (из SLAY)');
 
 export const DEFAULTS = Object.freeze({
     enabled: true,

@@ -6,6 +6,7 @@
 // this file lazily; node unit tests import it directly.
 
 import { isNaiV5, naiFixedParams } from './nai-comics.js';
+import { tr } from './src/core/i18n.js';
 
 export { isNaiV5Medium, naiFixedParams, NAI_MEDIUM_FIXED } from './nai-comics.js';
 
@@ -24,14 +25,14 @@ export const NAI_NOISE_SCHEDULES = Object.freeze(['karras', 'native', 'exponenti
 
 // Size presets. The first three are the «Normal» sizes of the NovelAI site (free on Opus).
 export const NAI_SIZE_PRESETS = Object.freeze([
-    { value: 'auto', label: 'Из промпта (бесплатный размер)', width: 0, height: 0 },
-    { value: '2:3', label: '832×1216 портрет', width: 832, height: 1216 },
-    { value: '3:2', label: '1216×832 альбом', width: 1216, height: 832 },
-    { value: '1:1', label: '1024×1024 квадрат', width: 1024, height: 1024 },
-    { value: '1024x1536', label: '1024×1536 портрет (Anlas)', width: 1024, height: 1536 },
-    { value: '1536x1024', label: '1536×1024 альбом (Anlas)', width: 1536, height: 1024 },
-    { value: '1536x1536', label: '1536×1536 квадрат (Anlas)', width: 1536, height: 1536 },
-    { value: 'custom', label: 'Своё (шаг 64)', width: 0, height: 0 },
+    { value: 'auto', label: tr('Из промпта (бесплатный размер)'), width: 0, height: 0 },
+    { value: '2:3', label: tr('832×1216 портрет'), width: 832, height: 1216 },
+    { value: '3:2', label: tr('1216×832 альбом'), width: 1216, height: 832 },
+    { value: '1:1', label: tr('1024×1024 квадрат'), width: 1024, height: 1024 },
+    { value: '1024x1536', label: tr('1024×1536 портрет (Anlas)'), width: 1024, height: 1536 },
+    { value: '1536x1024', label: tr('1536×1024 альбом (Anlas)'), width: 1536, height: 1024 },
+    { value: '1536x1536', label: tr('1536×1536 квадрат (Anlas)'), width: 1536, height: 1536 },
+    { value: 'custom', label: tr('Своё (шаг 64)'), width: 0, height: 0 },
 ]);
 
 export const NAI_FREE_PIXELS = 1024 * 1024;   // Opus: free up to 1 MP …
@@ -41,9 +42,9 @@ export const NAI_MAX_STEPS = 50;
 
 // key = settings key, id = the plugin body field.
 export const NAI_NUMERIC_FIELDS = Object.freeze([
-    { key: 'novelaiWidth', id: 'width', label: 'Ширина', min: 64, max: 2048, step: 64, def: 832 },
-    { key: 'novelaiHeight', id: 'height', label: 'Высота', min: 64, max: 2048, step: 64, def: 1216 },
-    { key: 'novelaiSteps', id: 'steps', label: 'Шаги', min: 1, max: NAI_MAX_STEPS, step: 1, def: 28 },
+    { key: 'novelaiWidth', id: 'width', label: tr('Ширина'), min: 64, max: 2048, step: 64, def: 832 },
+    { key: 'novelaiHeight', id: 'height', label: tr('Высота'), min: 64, max: 2048, step: 64, def: 1216 },
+    { key: 'novelaiSteps', id: 'steps', label: tr('Шаги'), min: 1, max: NAI_MAX_STEPS, step: 1, def: 28 },
     { key: 'novelaiCfgScale', id: 'scale', label: 'CFG', min: 0, max: 10, step: 0.1, def: 5 },
     { key: 'novelaiCfgRescale', id: 'cfg_rescale', label: 'CFG rescale', min: 0, max: 1, step: 0.01, def: 0 },
     { key: 'novelaiSkipCfgAboveSigma', id: 'skip_cfg_above_sigma', label: 'Skip CFG above sigma', min: 0, max: 100, step: 0.1, def: 0 },
@@ -127,9 +128,9 @@ export function resolveNaiSize(settings = {}, blockRatio = null, fallbackRatio =
 /** Free-tier check: { free, reasons: ['>1 МП', '>28 шагов'] }. refs = Precise Reference pictures that will be sent. */
 export function naiCost({ width, height, steps, refs = 0 }) {
     const reasons = [];
-    if (Number(width) * Number(height) > NAI_FREE_PIXELS) reasons.push('>1 МП');
-    if (Number(steps) > NAI_FREE_STEPS) reasons.push(`>${NAI_FREE_STEPS} шагов`);
-    if (Number(refs) > 0) reasons.push(`референсы ${refs} × ${NAI_REF_COST} = ${refs * NAI_REF_COST} Anlas за картинку`);
+    if (Number(width) * Number(height) > NAI_FREE_PIXELS) reasons.push(tr('>1 МП'));
+    if (Number(steps) > NAI_FREE_STEPS) reasons.push(tr(`>{0} шагов`, NAI_FREE_STEPS));
+    if (Number(refs) > 0) reasons.push(tr(`референсы {0} × {1} = {2} Anlas за картинку`, refs, NAI_REF_COST, refs * NAI_REF_COST));
     return { free: reasons.length === 0, reasons };
 }
 
@@ -138,10 +139,10 @@ export const NAI_REF_COST = 5;           // Anlas per reference per picture
 export const NAI_REF_MAX = 8;
 export const NAI_REF_MAX_STRENGTH = 5;
 export const NAI_REF_TYPES = [
-    { v: 'character', n: 'Персонаж' },
-    { v: 'style', n: 'Стиль' },
-    { v: 'costume', n: 'Одежда' },
-    { v: 'character&style', n: 'Персонаж и стиль' },
+    { v: 'character', n: tr('Персонаж') },
+    { v: 'style', n: tr('Стиль') },
+    { v: 'costume', n: tr('Одежда') },
+    { v: 'character&style', n: tr('Персонаж и стиль') },
 ];
 
 /** Medium Effort and the older models have no V5 Precise Reference. */
@@ -212,18 +213,18 @@ export const NAI_DEFAULT_NEGATIVE = 'lowres, artistic error, worst quality, bad 
 
 // Styles found on the NovelAI site, inactive until picked.
 const FOUND_STYLES = [
-    { id: 'found-f1', name: 'Фото-аниме, контраст', model: '4.5', value: 'year 2025, fuyao (kafeiwww), 0.6::artist:fumio_(snnmfmw)::, 1.1::artist:haiki_(tegusu)::, artist:penguin_frontier, 1.4::artist:luminous_slime::, shadow skg, 1.2::zanki::, 0.8::isa (babeyxiao)::, 0.6::luoman19921 ::, kukumomo, kshbjb3bppui9om, 1::vlfdus 0 ::, masterpiece, best quality, very aesthetic, absurdres, realistic, photorealistic, anime style, anime coloring, 1.2::high contrast::, muted colors, dramatic lighting, warm lighting' },
-    { id: 'found-f3', name: 'Аниме-колор, реализм', model: '4.5', value: '1.5::anime coloring, anime, anime style::, 1.4::nekido::, 0.7::gomoro (nsfwgomoro)::, 0.6::bludwing::, 1.4::shiba yuuji::, 1.1::vlfdus 0 ::, haiki (tegusu), 1.2::alterinku::, 96yottea, 1.3::xbsx::, very aesthetic, masterpiece, best quality, highly detailed, 2::year 2025 ::, zero q 0q, 1.3::oro9 ::, 1.5::realistic, photorealistic::' },
-    { id: 'found-f4', name: 'Живопись', model: '4.5', value: 'high complexity, masterpiece, best quality, amazing quality, highres, very aesthetic, painterly, detailed face, 0.7::artist:ramsrar::, 0.3::artist:m_m_pb::, 0.8::artist:denpa0304 ::, 0.6::artist:en_(e898n)::, artist:dang0_23, 0.8::artist:suzumi (ccroquette)::, 0.5::artist:zero q 0q ::, year 2025, oekaki, -2::unfinished::, 1.7::artist:suzumi_(ccroquette)::, 0.2::artist:n_sol::, absurdres, year 2026, 1.2::artist:faxparduo::, 0.8::artist:aransmind::, artist:east_100, artist:angrymiloras' },
+    { id: 'found-f1', name: tr('Фото-аниме, контраст'), model: '4.5', value: 'year 2025, fuyao (kafeiwww), 0.6::artist:fumio_(snnmfmw)::, 1.1::artist:haiki_(tegusu)::, artist:penguin_frontier, 1.4::artist:luminous_slime::, shadow skg, 1.2::zanki::, 0.8::isa (babeyxiao)::, 0.6::luoman19921 ::, kukumomo, kshbjb3bppui9om, 1::vlfdus 0 ::, masterpiece, best quality, very aesthetic, absurdres, realistic, photorealistic, anime style, anime coloring, 1.2::high contrast::, muted colors, dramatic lighting, warm lighting' },
+    { id: 'found-f3', name: tr('Аниме-колор, реализм'), model: '4.5', value: '1.5::anime coloring, anime, anime style::, 1.4::nekido::, 0.7::gomoro (nsfwgomoro)::, 0.6::bludwing::, 1.4::shiba yuuji::, 1.1::vlfdus 0 ::, haiki (tegusu), 1.2::alterinku::, 96yottea, 1.3::xbsx::, very aesthetic, masterpiece, best quality, highly detailed, 2::year 2025 ::, zero q 0q, 1.3::oro9 ::, 1.5::realistic, photorealistic::' },
+    { id: 'found-f4', name: tr('Живопись'), model: '4.5', value: 'high complexity, masterpiece, best quality, amazing quality, highres, very aesthetic, painterly, detailed face, 0.7::artist:ramsrar::, 0.3::artist:m_m_pb::, 0.8::artist:denpa0304 ::, 0.6::artist:en_(e898n)::, artist:dang0_23, 0.8::artist:suzumi (ccroquette)::, 0.5::artist:zero q 0q ::, year 2025, oekaki, -2::unfinished::, 1.7::artist:suzumi_(ccroquette)::, 0.2::artist:n_sol::, absurdres, year 2026, 1.2::artist:faxparduo::, 0.8::artist:aransmind::, artist:east_100, artist:angrymiloras' },
 ];
 
 export const NAI_SEED_STYLES = Object.freeze([
-    { id: 'house-45', name: 'Домашний 4.5', model: '4.5', value: NAI_DEFAULT_STYLE_45 },
-    { id: 'house-v5', name: 'Домашний V5', model: 'v5', value: NAI_DEFAULT_STYLE_V5 },
+    { id: 'house-45', name: tr('Домашний 4.5'), model: '4.5', value: NAI_DEFAULT_STYLE_45 },
+    { id: 'house-v5', name: tr('Домашний V5'), model: 'v5', value: NAI_DEFAULT_STYLE_V5 },
     ...FOUND_STYLES,
 ]);
 export const NAI_SEED_NEGATIVES = Object.freeze([
-    { id: 'house-neg', name: 'Домашний негатив', value: NAI_DEFAULT_NEGATIVE },
+    { id: 'house-neg', name: tr('Домашний негатив'), value: NAI_DEFAULT_NEGATIVE },
 ]);
 
 // Seed names before 5.2.3. An entry that still carries one of them gets the current seed name; renamed entries are left alone.
@@ -234,7 +235,7 @@ const NAI_OLD_SEED_NAMES = Object.freeze({
     'found-f4': 'f4 Painterly (живопись)',
 });
 
-export const NAI_STYLE_MODELS = Object.freeze({ '4.5': 'NAI 4.5', v5: 'NAI V5', any: 'любая' });
+export const NAI_STYLE_MODELS = Object.freeze({ '4.5': 'NAI 4.5', v5: 'NAI V5', any: tr('любая') });
 
 /** '4.5' | 'v5' — the library key for a model id. */
 export function naiModelKey(model) {
@@ -287,7 +288,7 @@ export function ensureNaiLibrary(settings) {
     // Old single-line negative → its own entry, active (the field is retired).
     const legacy = String(settings.novelaiNegativePrompt || '').trim();
     if (legacy) {
-        const entry = migrateNaiNegative(settings, legacy, 'Своё');
+        const entry = migrateNaiNegative(settings, legacy, tr('Своё'));
         settings.naiActiveNegative = entry.id;
         settings.novelaiNegativePrompt = '';
         changed = true;
@@ -296,7 +297,7 @@ export function ensureNaiLibrary(settings) {
 }
 
 /** Upsert a negative by name (used for the legacy field and legacy profiles). */
-export function migrateNaiNegative(settings, value, name = 'Своё') {
+export function migrateNaiNegative(settings, value, name = tr('Своё')) {
     const list = settings.naiNegatives || (settings.naiNegatives = []);
     let entry = list.find(e => e.name === name);
     if (entry) entry.value = value;
@@ -345,7 +346,7 @@ export function activeNaiStyleTags(settings, model) {
 export function activeNaiNegativeEntry(settings, model) {
     // A style being tried on brings the negative the gallery pairs with it (the card was drawn with both).
     const t = model === undefined ? null : naiTryStyle(settings, model);
-    if (t?.negative) return { id: '', name: t.negativeName || `К стилю «${t.name}»`, value: t.negative, tryOn: true };
+    if (t?.negative) return { id: '', name: t.negativeName || tr(`К стилю «{0}»`, t.name), value: t.negative, tryOn: true };
     const id = settings?.naiActiveNegative;
     return id ? findNaiEntry(settings, 'negatives', id) : null;
 }
@@ -375,7 +376,7 @@ export function favFirst(list) {
 export function addNaiEntry(settings, kind, data = {}) {
     const list = settings[listKey(kind)] || (settings[listKey(kind)] = []);
     const entry = cleanEntry({ ...data, id: data.id || newNaiId(kind === 'negatives' ? 'neg' : 'sty') }, kind);
-    if (!entry.name) entry.name = kind === 'negatives' ? `Негатив ${list.length + 1}` : `Стиль ${list.length + 1}`;
+    if (!entry.name) entry.name = kind === 'negatives' ? tr(`Негатив {0}`, list.length + 1) : tr(`Стиль {0}`, list.length + 1);
     list.push(entry);
     return entry;
 }
@@ -400,7 +401,7 @@ export function duplicateNaiEntry(settings, kind, id) {
     const src = findNaiEntry(settings, kind, id);
     if (!src) return null;
     const list = settings[listKey(kind)];
-    const copy = { ...src, id: newNaiId(kind === 'negatives' ? 'neg' : 'sty'), name: `${src.name} (копия)` };
+    const copy = { ...src, id: newNaiId(kind === 'negatives' ? 'neg' : 'sty'), name: tr(`{0} (копия)`, src.name) };
     delete copy.fav;
     list.splice(list.indexOf(src) + 1, 0, copy);
     return copy;
@@ -485,7 +486,7 @@ export function exportNaiLibrary(settings) {
 export function importNaiLibrary(settings, data, { model = 'any' } = {}) {
     let d = data;
     if (typeof d === 'string') d = JSON.parse(d);
-    if (!d || typeof d !== 'object') throw new Error('не JSON-объект');
+    if (!d || typeof d !== 'object') throw new Error(tr('не JSON-объект'));
     let styles = [], negatives = [];
     if (Array.isArray(d.styles) || Array.isArray(d.negatives)) {
         styles = (d.styles || []).map(e => cleanEntry(e, 'styles')).filter(e => e && e.value);
@@ -495,7 +496,7 @@ export function importNaiLibrary(settings, data, { model = 'any' } = {}) {
             .filter(([, v]) => typeof v === 'string' && v.trim())
             .map(([name, value]) => cleanEntry({ id: `import-${name}`, name, value, model }, 'styles'));
     }
-    if (!styles.length && !negatives.length) throw new Error('в файле нет стилей и негативов');
+    if (!styles.length && !negatives.length) throw new Error(tr('в файле нет стилей и негативов'));
     const merge = (kind, incoming) => {
         const list = settings[listKey(kind)] || (settings[listKey(kind)] = []);
         for (const e of incoming) {
@@ -644,7 +645,7 @@ export function keepNaiTryStyle(settings, forModel) {
     let negativeEntry = null;
     if (t.negative) {
         const negs = Array.isArray(settings.naiNegatives) ? settings.naiNegatives : [];
-        negativeEntry = negs.find(e => e.value === t.negative) || addNaiEntry(settings, 'negatives', { name: `К стилю «${t.name}»`, value: t.negative });
+        negativeEntry = negs.find(e => e.value === t.negative) || addNaiEntry(settings, 'negatives', { name: tr(`К стилю «{0}»`, t.name), value: t.negative });
         setActiveNaiNegative(settings, negativeEntry.id);
     }
     clearNaiTryStyle(settings);
@@ -655,8 +656,8 @@ export function keepNaiTryStyle(settings, forModel) {
 /** What to write under a picture: the name of the style that really went into the request. */
 export function naiStyleLabel(settings, model) {
     const e = activeNaiStyle(settings, model);
-    if (e) return e.tryOn ? `${e.name} · примерка` : e.name;
-    return activeNaiStyleTags(settings, model) ? 'Домашний' : 'без стиля';
+    if (e) return e.tryOn ? tr(`{0} · примерка`, e.name) : e.name;
+    return activeNaiStyleTags(settings, model) ? tr('Домашний') : tr('без стиля');
 }
 
 // ─────────────────────────── style import: posts and NovelAI images ───────────────────────────

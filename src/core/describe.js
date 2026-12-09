@@ -1,8 +1,9 @@
+import { tr } from './i18n.js';
 // Outfit descriptions from a picture: the request messages and cleaning of the answer. Pure.
 
 // Every answer starts with a short Russian name for the wardrobe card on its own line ("NAME: …"); the rest is the
 // English description that goes on to the picture model, as before. A model that leaves the name out still works.
-const NAME_LINE = 'First line: "NAME: " followed by a short name for this item in Russian, 2-4 words (for example "NAME: Красное платье"). From the second line on: ';
+const NAME_LINE = tr('First line: "NAME: " followed by a short name for this item in Russian, 2-4 words (for example "NAME: Красное платье"). From the second line on: ');
 
 export const DESCRIBE_PROMPTS = Object.freeze({
     detailed: `Reply IMMEDIATELY. Skip any thinking, reasoning, or preamble. ${NAME_LINE}a clothing description in English only, starting directly with the garment name. Max 3 sentences, max 500 characters. Include: garment names, fabric, texture, fit, colors. Avoid mentioning what is absent or missing.`,

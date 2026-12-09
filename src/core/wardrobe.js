@@ -1,13 +1,14 @@
+import { tr } from './i18n.js';
 // Wardrobe model: global items, one active outfit per character. Pure.
 // The stored shape is the one SLAY Images used, so an imported wardrobe needs no conversion.
 
 export const CATEGORIES = Object.freeze({
-    full: 'Комплект',
-    top: 'Верх',
-    bottom: 'Низ',
-    shoes: 'Обувь',
-    accessories: 'Аксессуары',
-    hair: 'Причёска',
+    full: tr('Комплект'),
+    top: tr('Верх'),
+    bottom: tr('Низ'),
+    shoes: tr('Обувь'),
+    accessories: tr('Аксессуары'),
+    hair: tr('Причёска'),
 });
 export const CAT_KEYS = Object.freeze(Object.keys(CATEGORIES));
 export const WHO = Object.freeze(['bot', 'user']);
@@ -165,7 +166,7 @@ export function hiddenCount(items) {
 }
 
 export function addItem(w, { name, category = 'full', imagePath = '', description = '' }, now = Date.now()) {
-    const item = { id: uid(), name: String(name || '').trim() || 'Без названия', description, imagePath, base64: '', category: CAT_KEYS.includes(category) ? category : 'full', tags: [], addedAt: now };
+    const item = { id: uid(), name: String(name || '').trim() || tr('Без названия'), description, imagePath, base64: '', category: CAT_KEYS.includes(category) ? category : 'full', tags: [], addedAt: now };
     w.items.push(item);
     return item;
 }
@@ -290,7 +291,7 @@ export function collageGrid(n) {
 
 // ── how the window shows items, and names from the describing model ──
 
-export const VIEW_LABELS = Object.freeze({ big: 'Крупные карточки', grid4: 'Мелкие, 4 в ряд', grid5: 'Мелкие, 5 в ряд', list: 'Списком, без картинок' });
+export const VIEW_LABELS = Object.freeze({ big: tr('Крупные карточки'), grid4: tr('Мелкие, 4 в ряд'), grid5: tr('Мелкие, 5 в ряд'), list: tr('Списком, без картинок') });
 
 /** The view choices for the window's ⋯ menu, the current one marked. */
 export function viewChoices(current) {
@@ -335,16 +336,16 @@ export function fitsOwner(item, who, charName = '') {
 /** «Общая», the character of the open chat, «Я», and the item's present owner when it is someone else. */
 export function ownerChoices(item, { charName = '', userName = '' } = {}) {
     const owner = ownerOf(item), cn = String(charName || '').trim();
-    const out = [{ value: '', label: 'Общая' }];
+    const out = [{ value: '', label: tr('Общая') }];
     if (cn) out.push({ value: cn, label: cn });
-    out.push({ value: USER_OWNER, label: userName ? `${userName} (я)` : 'Я' });
+    out.push({ value: USER_OWNER, label: userName ? tr(`{0} (я)`, userName) : tr('Я') });
     if (owner && !out.some(c => c.value === owner)) out.push({ value: owner, label: owner });
     return out.map(c => ({ ...c, on: c.value === owner }));
 }
 
 export function ownerLabel(item, { userName = '' } = {}) {
     const owner = ownerOf(item);
-    return !owner ? 'общая' : owner === USER_OWNER ? (userName || 'я') : owner;
+    return !owner ? tr('общая') : owner === USER_OWNER ? (userName || tr('я')) : owner;
 }
 
 /** Give an item to someone. It comes off every figure it no longer fits. */

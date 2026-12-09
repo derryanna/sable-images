@@ -2,6 +2,7 @@
 // The list starts empty; nothing is ever seeded.
 
 import { legacyKeyBinding, keyUsable } from './routes.js';
+import { tr } from './i18n.js';
 
 export const PROFILE_NAI_KEYS = Object.freeze([
     'novelaiModel', 'novelaiAspectRatio', 'novelaiWidth', 'novelaiHeight', 'novelaiSteps', 'novelaiCfgScale',
@@ -22,12 +23,12 @@ export function findProfile(settings, name) {
 
 export function defaultProfileName(settings) {
     if (settings.apiType === 'novelai') {
-        const via = settings.novelaiVia === 'proxy' ? 'прокси' : settings.novelaiVia === 'naistera' ? 'Naistera' : 'аккаунт';
+        const via = settings.novelaiVia === 'proxy' ? tr('прокси') : settings.novelaiVia === 'naistera' ? 'Naistera' : tr('аккаунт');
         return `NovelAI ${via}`;
     }
     return String(settings.model || '').trim()
         || String(settings.endpoint || '').replace(/^https?:\/\//, '').split('/')[0]
-        || 'профиль';
+        || tr('профиль');
 }
 
 export function snapshotProfile(settings, name) {

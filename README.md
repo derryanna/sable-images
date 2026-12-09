@@ -4,7 +4,7 @@ Inline pictures, a wardrobe and character portraits for SillyTavern.
 
 The model writes a picture instruction inside its reply, the extension draws the picture and puts it in the message. It reads the same instruction format as SLAY Images, so presets and blocks written for SLAY keep working.
 
-The menu is in Russian. Tested on SillyTavern 1.18.
+The menu is in English and Russian: it follows the language of your tavern, and **Menu language** at the bottom of the panel changes it. Tested on SillyTavern 1.18.
 
 [По-русски](#ru)
 
@@ -16,8 +16,8 @@ The menu is in Russian. Tested on SillyTavern 1.18.
 
 ## Quick start
 
-1. **Подключение**: choose what draws the pictures (NovelAI, an OpenAI-compatible service, or Gemini), fill in the address and key if that service needs them, press **Проверить**.
-2. **Картинка**: choose the model, the size and a style.
+1. **Connection**: choose what draws the pictures (NovelAI, an OpenAI-compatible service, or Gemini), fill in the address and key if that service needs them, press **Check**.
+2. **Picture**: choose the model, the size and a style.
 3. Make sure your preset tells the model to write picture instructions (see below).
 4. Send a message. A picture appears where the model placed the instruction.
 
@@ -54,11 +54,11 @@ Vibe Transfer, Precise Reference and separate character prompts need a small ser
 
 1. Copy the folder `server-plugin/nai-vibe` into `SillyTavern/plugins/`.
 2. In `config.yaml` set `enableServerPlugins: true`.
-3. Restart SillyTavern and press **Проверить** in the panel.
+3. Restart SillyTavern and press **Check** in the panel.
 
 The NovelAI key stays on the server and never reaches the browser.
 
-Pictures that cost Anlas are drawn only after you turn on **Разрешить платные картинки (Anlas)**. Until then a request is reduced to the free size and steps.
+Pictures that cost Anlas are drawn only after you turn on **Allow paid pictures (Anlas)**. Until then a request is reduced to the free size and steps.
 
 ## Not in yet
 
@@ -79,6 +79,8 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 # Sable Images (по-русски)
 
 Картинки прямо в ответе, гардероб и портреты персонажей для SillyTavern.
+
+Меню на русском и английском: язык берётся из таверны, а строка **Язык меню** внизу панели его меняет.
 
 Модель пишет в ответе инструкцию для картинки, расширение рисует её и ставит в сообщение. Формат инструкции тот же, что у SLAY Images, поэтому пресеты и блоки для SLAY работают без правок.
 
