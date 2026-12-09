@@ -14,18 +14,20 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsIvt2xDmNYJvYbACS/W8FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywKpDwF4FxYNTQAAAABJRU5ErkJggg==';
 const last = {};
 // /mock/mode?fail=429&slow=1500 makes the pretend service fail with that status or answer late; fail=0&slow=0 puts it back.
-const mode = { fail: 0, slow: 0 };
+// noplugin=1 takes the pretend nai-vibe plugin away.
+const mode = { fail: 0, slow: 0, noplugin: 0 };
 let saved = 0;
 const json = (res, data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // A pretend nai-vibe plugin, so the vibes and references windows have something to show.
+    if (mode.noplugin && url.pathname.startsWith('/api/plugins/nai-vibe/')) return json(res, { error: 'no plugin' }, 404);
     if (url.pathname === '/api/plugins/nai-vibe/vibes') return json(res, [{ name: 'soft-light.naiv4vibe', strength: 0.6, models: ['v4-5full'] }, { name: 'ink.naiv4vibe', strength: 0.4, models: ['v4-5full'] }]);
     if (url.pathname === '/api/plugins/nai-vibe/refs') return json(res, [{ name: 'hero.png' }]);
     // A pretend picture service and a pretend tavern upload, for ?e2e=1: one picture drawn end to end.
     if (url.pathname === '/mock/last') return json(res, last);
-    if (url.pathname === '/mock/mode') { for (const k of ['fail', 'slow']) if (url.searchParams.has(k)) mode[k] = Number(url.searchParams.get(k)) || 0; return json(res, mode); }
+    if (url.pathname === '/mock/mode') { for (const k of ['fail', 'slow', 'noplugin']) if (url.searchParams.has(k)) mode[k] = Number(url.searchParams.get(k)) || 0; return json(res, mode); }
     if (req.method === 'POST' && (url.pathname.startsWith('/mock/') || url.pathname === '/api/images/upload')) {
         let raw = ''; for await (const chunk of req) raw += chunk;
         let body = {}; try { body = JSON.parse(raw); } catch { /* form data */ }

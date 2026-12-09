@@ -7,7 +7,7 @@ import { getSettings, save, headers, toast, log, charName, userName } from '../s
 import { robustFetch, timedFetch, loadImage, refBase64, urlToDataUrl } from '../st/files.js';
 import { normalizeApiEndpoint, buildAuthHeaders, extractImageFromChatResponse, withOutfitPrefix } from '../core/requests.js';
 import { naiVia, naisteraBaseFrom, naiRefsBlockedReason, naisteraAutoSize, NAISTERA_BASE } from '../core/routes.js';
-import { characterRefs, naiPortraitSources, keepOnServer } from '../core/refs.js';
+import { characterRefs, naiPortraitSources, keepOnServer, portraitRows, portraitReport } from '../core/refs.js';
 import { fullItem } from '../core/wardrobe.js';
 import { tr } from '../core/i18n.js';
 import { failure } from '../core/failures.js';
@@ -130,29 +130,33 @@ export async function prepareRefFile(file) {
 }
 
 /** Portraits and the worn full outfit of the characters named in this picture, as V5 Precise References. */
-async function collectPortraitRefs(prompt, instr, settings, room) {
+/** The text a NovelAI picture is drawn from, lower case: where a person's name is looked for. */
+const naiHay = (prompt, instr) => [prompt, instr?.base, ...(instr?.characters || []).flatMap(c => [c.name, c.prompt])].filter(Boolean).join(' \n ').toLowerCase();
+
+/** `seen` (a Map) gets what became of each portrait: 'sent', 'nofile', or 'limit' when there was no room left. */
+async function collectPortraitRefs(hay, settings, room, seen = null) {
     const out = [];
-    if (!settings.novelaiPortraitRefs || room <= 0) return out;
-    const hay = [prompt, instr?.base, ...(instr?.characters || []).flatMap(c => [c.name, c.prompt])].filter(Boolean).join(' \n ').toLowerCase();
+    if (!settings.novelaiPortraitRefs) return out;
     const cn = charName();
     const refs = characterRefs(settings, cn);
     const n = Number(settings.novelaiPortraitStrength);
     const strength = Number.isFinite(n) ? Math.min(nl.NAI_REF_MAX_STRENGTH, Math.max(0, n)) : 1;
     const push = async (b64, type, name) => {
-        if (!b64 || out.length >= room) return;
+        if (!b64) return false;
         try {
             const img = await loadImage(b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`);
             out.push({ image: refCanvas(img).toDataURL('image/png'), type, strength, name });
-        } catch (e) { log('WARN', `reference picture skipped: ${e.message}`); }
+            return true;
+        } catch (e) { log('WARN', `reference picture skipped: ${e.message}`); return false; }
     };
     const w = settings.wardrobe;
     // The per-person «send portrait» switches apply here as on the other routes.
     for (const d of naiPortraitSources({ settings, refs, hay, charName: cn, userName: userName() })) {
-        if (out.length >= room) break;
+        if (out.length >= room) { if (d.ref) seen?.set(d.ref, 'limit'); continue; }
         if (d.kind === 'outfit') {
             const item = fullItem(w, cn, d.who);
             if (item) await push(await refBase64(item), 'costume', tr(`{0}: одежда`, d.name));
-        } else await push(await refBase64(d.ref), 'character', d.name);
+        } else seen?.set(d.ref, (await push(await refBase64(d.ref), 'character', d.name)) ? 'sent' : 'nofile');
     }
     return out;
 }
@@ -164,7 +168,7 @@ async function failText(response, label) {
 
 /**
  * One NovelAI picture. `tag` = a parsed instruction ({ prompt, instruction, aspectRatio }).
- * Returns { dataUrl, styleLabel }.
+ * Returns { dataUrl, styleLabel, portraits } (`portraits`: see portraitReport).
  */
 export async function generateNovelAI(tag, settings = getSettings()) {
     // A legacy [IMG:GEN:…] instruction (also one already stored as a picture tag) gets the outfit text the other routes put in front of the prompt.
@@ -196,6 +200,10 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     const styleLabel = nl.naiStyleLabel(settings, model);
     const quality = settings.novelaiQuality !== false;
     const common = { styleTags, styleSuffix: look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
+    // What became of each portrait row. Through a proxy or Naistera none goes: every wanted one is reported as such.
+    const hay = naiHay(tag.prompt, instr);
+    const rows = portraitRows({ settings, refs: characterRefs(settings, charName()), lower: hay, charName: charName(), userName: userName() });
+    const notTaken = portraitReport(rows, null);
     const dropped = [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || settings.novelaiPortraitRefs) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
 
     if (via === 'naistera') {
@@ -212,7 +220,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
         if (!response.ok) throw new Error(await failText(response, tr('NovelAI через Naistera')));
         const result = await response.json();
         if (!result?.data_url) throw failure(tr('NovelAI через Naistera: в ответе нет картинки'), 'noimage');
-        return { dataUrl: await withBubbles(result.data_url, instr), styleLabel };
+        return { dataUrl: await withBubbles(result.data_url, instr), styleLabel, portraits: notTaken };
     }
 
     if (via === 'proxy') {
@@ -226,7 +234,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
         const found = extractImageFromChatResponse(await response.json());
         if (!found) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
         const dataUrl = /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
-        return { dataUrl: await withBubbles(dataUrl, instr), styleLabel };
+        return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, portraits: notTaken };
     }
 
     // The own account.
@@ -239,7 +247,9 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     // Precise Reference: 5 Anlas each, so only with the Anlas switch on, on a model that takes them.
     const preciseRefs = nl.activeNaiPreciseRefs(settings);
     const preciseOk = viaPlugin && nl.naiSupportsPreciseRefs(model) && params.allowAnlas;
-    if (preciseOk) preciseRefs.push(...await collectPortraitRefs(tag.prompt, instr, settings, nl.NAI_REF_MAX - preciseRefs.length));
+    const seen = new Map();
+    const portraitsGo = preciseOk && settings.novelaiPortraitRefs === true;
+    if (preciseOk) preciseRefs.push(...await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX - preciseRefs.length, seen));
     if (preciseRefs.length || settings.novelaiPortraitRefs) {
         const why = naiRefsBlockedReason({ viaPlugin, modelTakesRefs: nl.naiSupportsPreciseRefs(model), allowAnlas: params.allowAnlas });
         // Either source asked for (the list or the automatic portraits) and blocked: say so once.
@@ -259,5 +269,5 @@ export async function generateNovelAI(tag, settings = getSettings()) {
     }
     const b64 = await response.text();
     if (!b64) throw failure(tr('NovelAI вернул пустой ответ'), 'noimage');
-    return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel };
+    return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel, portraits: portraitsGo ? portraitReport(rows, seen) : notTaken };
 }

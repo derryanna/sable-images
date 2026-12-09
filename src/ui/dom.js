@@ -123,3 +123,18 @@ export function openMenu(anchor, items) {
     setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', esc, true); }, 0);
     return menu;
 }
+
+/**
+ * A line at the lower edge of a window, with one button: «X is now in the row · Undo». It stays through rebuilds of
+ * the window's body and goes by itself after a few seconds, on its button, or with the window. `body` = the window's body.
+ */
+export function windowNote(body, text, { action = '', onaction = null, ms = 7000 } = {}) {
+    const win = body?.closest?.('.sbi-win');
+    if (!win) return null;
+    win.querySelector(':scope > .sbi-winnote')?.remove();
+    const note = h('div', { class: 'sbi-winnote', role: 'status' }, h('span', {}, text),
+        action ? h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { note.remove(); onaction?.(); } }, action) : null);
+    win.append(note);
+    setTimeout(() => note.remove(), ms);
+    return note;
+}

@@ -187,3 +187,27 @@ export function connectionProblem(settings = {}) {
     if (rows.connModel && !String(settings.model || '').trim()) return tr('Выберите модель в «Подключении».');
     return '';
 }
+
+/**
+ * Do portraits go out with the current connection, and when not: why, and what to do next.
+ *   { code, text } · code: 'ok' | 'textonly' | 'model' | 'plugin' | 'paid' | 'switch' | 'none'
+ * `plugin` = is the nai-vibe server plugin there (true / false; null = not asked yet), `cost` = Anlas per reference.
+ */
+export function portraitRouteState(settings = {}, { plugin = null, cost = 5 } = {}) {
+    const api = settings.apiType;
+    if (api === 'novelai') {
+        const via = naiVia(settings);
+        if (via === 'proxy') return { code: 'textonly', text: tr('NovelAI через прокси рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.') };
+        if (via === 'naistera') return { code: 'textonly', text: tr('NovelAI через Naistera рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.') };
+        if (!naiTakesRefs(settings.novelaiModel)) return { code: 'model', text: tr('Эта модель NovelAI портреты не берёт. Они уходят на V5 Full и V5 Curated: модель выбирается в «Картинке».') };
+        if (plugin === false) return { code: 'plugin', text: tr('На сервере таверны нет плагина nai-vibe: без него NovelAI портреты не берёт.') };
+        if (settings.novelaiAllowAnlas !== true) return { code: 'paid', text: tr(`На NovelAI портрет идёт платным референсом: {0} Anlas за каждый. Чтобы портреты уходили, включите «Разрешить платные картинки (Anlas)» в «Тонких настройках».`, cost) };
+        if (settings.novelaiPortraitRefs !== true) return { code: 'switch', text: tr('Отправка портретов выключена. Она включается в «Референсах».') };
+        return { code: 'ok', text: tr(`Портреты уходят платными референсами NovelAI: {0} Anlas за каждый.`, cost) };
+    }
+    if (api === 'openai' || api === 'gemini') {
+        if (api === 'openai' && /(^|\/)dall-e/i.test(settings.model || '')) return { code: 'textonly', text: tr('Эта модель рисует только по тексту: портреты не уходят.') };
+        return { code: 'ok', text: tr(`Это подключение берёт до {0} картинок за раз: портреты и одежда вместе.`, maxGenerationRefs(api, settings.model)) };
+    }
+    return { code: 'none', text: '' };
+}

@@ -132,7 +132,7 @@ export function recordPathChange(moved, oldPath, newPath) {
     moved.set(oldPath, newPath);
 }
 
-const OWN_CLASSES = ['sbi-imgwrap', 'sbi-stylecap', 'sbi-ph', 'sbi-redo', 'sbi-busy'];
+const OWN_CLASSES = ['sbi-imgwrap', 'sbi-stylecap', 'sbi-usedcap', 'sbi-ph', 'sbi-redo', 'sbi-busy'];
 
 /**
  * From a batch of page changes: the added elements worth a look. Text nodes do not count, and neither do the

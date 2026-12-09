@@ -211,3 +211,24 @@
 /* The line under a picture whose redraw failed: its two buttons stay on the line of the words. */
 .sbi-ph-error.sbi-note { flex-wrap: nowrap; }
 .sbi-ph-error.sbi-note .sbi-ph-text { flex: 1 1 0; }
+
+/* ── Portraits: the «send» switch of a row, the reason line, saved looks ── */
+.sbi-wholine { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.sbi .sbi-send { display: flex; align-items: center; gap: 6px; margin: 0; flex: none; cursor: pointer; }
+.sbi .sbi-send input { margin: 0; }
+.sbi-person .sbi-hint { padding-bottom: 0; }
+.sbi-person [hidden], .sbi-routeline [hidden] { display: none; }
+.sbi-lookperson + .sbi-lookperson { padding-top: 8px; border-top: 1px solid var(--sbi-line); }
+.sbi-lookhead { display: flex; align-items: center; gap: 8px; min-height: var(--sbi-h); }
+.sbi-lookhead b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbi-lookhead .sbi-who { flex: none; margin-right: auto; }
+/* A line at the lower edge of a window with one button («Undo»). */
+.sbi-winnote { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border: 1px solid var(--sbi-accent); border-radius: 8px; background: var(--sbi-field); }
+.sbi-winnote span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.sbi-winnote .sbi-btn { flex: none; }
+/* Under a picture in the chat: which portraits went with it. Sized like the style name above it. */
+.sbi-usedcap { display: block; width: 0; min-width: 100%; box-sizing: border-box; margin: 2px 0 0; padding: 0 2px; font-size: .72em; line-height: 1.4; text-align: left; font-style: normal; font-weight: 400; overflow-wrap: anywhere; }
+/* The summary keeps the browser's own fold marker, so it reads as something to tap. */
+.sbi-usedcap > summary { opacity: .6; cursor: pointer; padding: 3px 0; }
+.sbi-usedcap > div { padding: 1px 0 1px 12px; opacity: .85; }
+.sbi-usedcap > .sbi-used-no { opacity: .6; }

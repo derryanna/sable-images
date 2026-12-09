@@ -44,7 +44,7 @@ Turn on **ExtBlocks** in the panel if your pictures come from an ExtBlocks block
 - **Styles and negatives** for NovelAI: a library with favourites, sorting, a gallery to pick from. The style's name is shown under each picture.
 - **Wardrobe.** Add pictures of clothes and hair, crop them when adding, tap to wear. What is worn is sent with the picture request as text, as a photo, or both, and a short note tells the chat model what the characters have on. Items can belong to one character, to you, or be shared.
 - **Outfit descriptions by a model.** Choose one of the tavern's own connection profiles; it describes each new item from its picture. Nothing is chosen for you.
-- **Portraits.** Reference pictures for the character, for you and for extra people. They are sent only for those named in the picture's prompt.
+- **Portraits.** Reference pictures for the character, for you and for extra people. They are sent only for those named in the picture's prompt: names are separated by commas and matched whole. Every row has its own send switch, kept per character. Save a face with its names as a look and put it into any row in two taps; recent pictures and paste from the clipboard are in the row's menu. The window says why portraits are not sent with the current connection, and a folded line under each picture lists which portraits went with it.
 - **Reference limits by the documentation.** Up to 14 pictures per request for Gemini image models, 16 for GPT Image, 5 for the rest.
 - **Coming from SLAY Images.** On first start your SLAY settings, wardrobe, portraits and style library are copied over. SLAY's own data is not changed. If both extensions are on, this one waits and says so in its panel.
 
@@ -108,7 +108,7 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 - **Стили и негативы** для NovelAI: библиотека с избранным, сортировкой и галереей. Название стиля подписано под каждой картинкой.
 - **Гардероб.** Добавьте картинки одежды и причёсок, обрежьте при добавлении, наденьте одним нажатием. Надетое уходит в запрос картинки текстом, фото или и так и так, а чат-модель получает короткую заметку о том, что на ком надето. Вещь может быть общей, своей у персонажа или вашей.
 - **Описание одежды моделью.** Выберите один из профилей подключения самой таверны: он опишет новую вещь по картинке. По умолчанию ничего не выбрано.
-- **Портреты.** Референсы для персонажа, для вас и для других людей. Уходят только за тех, кто назван в промпте картинки.
+- **Портреты.** Референсы для персонажа, для вас и для других людей. Уходят только за тех, кто назван в промпте картинки: имена пишутся через запятую и ищутся целиком. У каждой строки свой переключатель «слать», отдельный для каждого персонажа. Лицо с именами сохраняется как облик и ставится в любую строку в два касания; недавние картинки и вставка из буфера есть в меню строки. Окно говорит, почему портреты не уходят с текущим подключением, а под каждой картинкой есть свёрнутая строка: какие портреты с ней ушли.
 - **Лимиты референсов по документации.** До 14 картинок на запрос у моделей Gemini, 16 у GPT Image, 5 у остальных.
 - **Переезд со SLAY Images.** При первом запуске настройки, гардероб, портреты и библиотека стилей SLAY копируются сюда. Данные самого SLAY не меняются. Если включены оба расширения, это ждёт и пишет об этом в панели.
 

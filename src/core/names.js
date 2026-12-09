@@ -1,11 +1,22 @@
 // Name matching: a portrait or outfit goes into a picture only when its owner is named in the description. Pure.
 
-/** A name field may hold several aliases: "Rin, Рин; R". */
+/**
+ * A name field may hold several names: "Rin, Рин; R". They are split by commas (also ; | / and a new line),
+ * never by spaces: «Rin Vale» is one name of two words.
+ */
 export function parseNameTokens(rawName) {
     return String(rawName || '')
-        .split(/[\s,;|/]+/)
-        .map(t => t.trim())
+        .split(/[,;|/\n]+/)
+        .map(t => t.replace(/\s+/g, ' ').trim())
         .filter(t => t.length >= 2);
+}
+
+/** The first name of a name field, as written; '' when there is none. */
+export const firstName = (rawName) => String(rawName || '').split(/[,;|/\n]/)[0].replace(/\s+/g, ' ').trim();
+
+/** Does the field hold a name that can be looked for: not empty and not only the tavern's placeholder names. */
+export function hasUsableName(rawName) {
+    return parseNameTokens(rawName).some(t => !NAME_GENERIC_FALLBACKS.has(t.toLowerCase()));
 }
 
 // Placeholder names SillyTavern falls back to; "User" would match «the user walks».
@@ -25,13 +36,16 @@ export function wordBoundaryIncludes(needle, haystack) {
     return false;
 }
 
+/** Is one of the names in the text: each name whole, all its words in a row («Rin Vale» is not found by «Vale»). */
 export function nameIsInPrompt(rawName, lowerPrompt) {
     const tokens = parseNameTokens(rawName);
     if (tokens.length === 0) return false;
+    // A name of several words is looked for with single spaces, whatever the text has between the words.
+    const flat = tokens.some(t => t.includes(' ')) ? String(lowerPrompt || '').replace(/\s+/g, ' ') : lowerPrompt;
     return tokens.some(token => {
         const lower = token.toLowerCase();
         if (NAME_GENERIC_FALLBACKS.has(lower)) return false;
-        return wordBoundaryIncludes(lower, lowerPrompt);
+        return wordBoundaryIncludes(lower, flat);
     });
 }
 

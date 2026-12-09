@@ -1,47 +1,38 @@
 // Screen 3: portraits. The character and the person are two compact rows; others are added one at a time.
 
-import { h, openWindow, openMenu } from './dom.js';
-import { getSettings, save, toast, charName, userName } from '../st/host.js';
-import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, fileExists, refBase64 } from '../st/files.js';
+import { h, openWindow, openMenu, windowNote } from './dom.js';
+import { getSettings, save, toast, askText, charName, userName } from '../st/host.js';
+import { pickFile, blobToDataUrl, fileExists, canReadClipboard, clipboardPicture } from '../st/files.js';
 import { askCrop } from './crop.js';
 import { isWhole } from '../core/crop.js';
-import { pictureMimeOf } from '../core/wardrobe.js';
-import { characterRefs, listedNpcs, addNpc, removeNpc } from '../core/refs.js';
-import { sha256Hex, knownRefPath, rememberRefPath, forgetRefPath } from '../core/portraits.js';
-import { hasPicture } from '../core/names.js';
+import { characterRefs, listedNpcs, addNpc, removeNpc, portraitOn, legacySend } from '../core/refs.js';
+import { sha256Hex, knownRefPath, rememberRefPath, forgetRefPath, recentPaths, rememberRecent, forgetRecent } from '../core/portraits.js';
+import { hasPicture, hasUsableName } from '../core/names.js';
+import { saveLook, applyLook, undoLook } from '../core/looks.js';
+import { portraitRouteState } from '../core/routes.js';
+import { NAI_REF_COST } from '../../nai-library.js';
+import { pluginAvailable } from '../engine/novelai.js';
+import { refSrc, savePortrait, portraitDataUrl } from './portrait-files.js';
+import { openLooks, personTitle } from './looks-window.js';
+import { openRefsPicker } from './pickers.js';
 import { openViewer } from './viewer.js';
 import { tr } from '../core/i18n.js';
 
 let afterChange = () => {};
-
-function refSrc(ref) {
-    if (ref?.imagePath) return ref.imagePath;
-    const b = ref?.imageBase64 || ref?.imageData;
-    return b ? `data:image/jpeg;base64,${b}` : '';
-}
-
-/** Shrink a picture (or the piece of it inside `box`) to portrait size and save it as a new file. Returns its path. */
-async function savePortrait(dataUrl, label, box = null) {
-    const base64 = await resizeToBase64(dataUrl, 768, 'image/jpeg', 0.85, box);
-    const safe = String(label || 'ref').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 40) || 'ref';
-    return await uploadImage({ base64, format: 'jpeg', folder: 'iig_refs', filename: `iig_ref_${safe}_${Date.now()}` });
-}
 
 function setPortrait(ref, path, api) {
     ref.imagePath = path;
     ref.imageBase64 = '';
     delete ref.imageData;
     delete ref.fresh;
+    rememberRecent(getSettings(), path);
     save(); afterChange(); api.rerender();
 }
 
-async function uploadPortrait(ref, label, api) {
-    const file = await pickFile('image/*');
-    if (!file) return;
+/** A picked or pasted picture: the frame first, then the file. `bytes` are read by the caller, before any window opens. */
+async function takePicture(ref, label, api, bytes, type) {
     try {
-        // Read the bytes now: on Android the picked file can expire while the frame is open.
-        const bytes = await file.arrayBuffer();
-        const dataUrl = await blobToDataUrl(new Blob([bytes], { type: file.type || 'image/png' }));
+        const dataUrl = await blobToDataUrl(new Blob([bytes], { type: type || 'image/png' }));
         const box = await askCrop(dataUrl, { title: tr('Портрет'), hint: tr('Что оставить? Потяните за угол рамки; не трогайте, и портрет уйдёт целиком.'), button: tr('Взять фото') });
         // Closed without the button: the slot stays as it was.
         if (!box) return;
@@ -57,75 +48,182 @@ async function uploadPortrait(ref, label, api) {
     } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); }
 }
 
+async function uploadPortrait(ref, label, api) {
+    const file = await pickFile('image/*');
+    if (!file) return;
+    let bytes;
+    // Read the bytes now: on Android the picked file can expire while the frame is open.
+    try { bytes = await file.arrayBuffer(); } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); return; }
+    await takePicture(ref, label, api, bytes, file.type);
+}
+
+async function pastePortrait(ref, label, api) {
+    let blob = null;
+    try { blob = await clipboardPicture(); }
+    catch { toast('warning', tr('Браузер не дал прочитать буфер обмена. Разрешите странице доступ к буферу или загрузите картинку файлом.'), 7000); return; }
+    if (!blob) { toast('info', tr('В буфере обмена нет картинки: сначала скопируйте её.'), 5000); return; }
+    await takePicture(ref, label, api, await blob.arrayBuffer(), blob.type);
+}
+
 /** Cut a portrait already in a slot: the piece becomes a new file for this slot only, the old file stays for whoever else uses it. */
 async function cropPortrait(ref, label, api) {
-    const before = await refBase64(ref);
-    if (!before) { toast('warning', tr('Этот портрет не открылся')); return; }
-    const dataUrl = `data:${pictureMimeOf(before) || 'image/jpeg'};base64,${before}`;
+    const dataUrl = await portraitDataUrl(ref);
+    if (!dataUrl) { toast('warning', tr('Этот портрет не открылся')); return; }
     const box = await askCrop(dataUrl, { title: tr('Обрезать'), hint: tr('Потяните за угол рамки. В портрете останется только то, что внутри.'), button: tr('Обрезать') });
     if (!box || isWhole(box)) return;
     try { setPortrait(ref, await savePortrait(dataUrl, label, box), api); }
     catch (e) { toast('error', tr(`Не получилось обрезать: {0}`, e.message), 6000); }
 }
 
-function personRow({ who, ref, placeholder, sendKey, onRemove, api }) {
+/** The pictures used for portraits lately: a tap puts one into the row it was opened from. The row's names stay. */
+function openRecent(ref, who, api) {
+    return openWindow({
+        id: 'sable_images_recent', title: tr(`Недавние: для строки «{0}»`, who),
+        build: (body, win) => {
+            const s = getSettings();
+            const paths = recentPaths(s);
+            if (!paths.length) { body.append(h('p', { class: 'sbi-hint' }, tr('Пока пусто: здесь появятся картинки, которые вы ставили портретами.'))); return; }
+            body.append(h('p', { class: 'sbi-hint' }, tr('Нажмите на картинку: она встанет в строку, имена в строке останутся.')),
+                h('div', { class: 'sbi-grid sbi-grid4' }, paths.map(path => h('button', {
+                    type: 'button', class: 'sbi-item', 'aria-label': tr('Взять эту картинку'),
+                    onclick: () => { win.close(); setPortrait(ref, path, api); },
+                }, h('span', { class: 'sbi-pic' }, h('img', {
+                    src: path, alt: '', loading: 'lazy',
+                    // A file that is gone from the server leaves the list.
+                    onerror: (e) => { forgetRecent(s, path); save(); e.target.closest('.sbi-item')?.remove(); },
+                }))))));
+        },
+    });
+}
+
+async function saveAsLook(ref, names) {
+    const s = getSettings();
+    try {
+        // A look points at a file: a picture older data kept inline is saved as one first.
+        if (!ref.imagePath) {
+            const dataUrl = await portraitDataUrl(ref);
+            if (!dataUrl) { toast('warning', tr('Этот портрет не открылся')); return; }
+            ref.imagePath = await savePortrait(dataUrl, names);
+            ref.imageBase64 = ''; delete ref.imageData;
+            save();
+        }
+    } catch (e) { toast('error', tr(`Портрет не сохранился: {0}`, e.message), 6000); return; }
+    const label = await askText(tr('Короткая подпись для этого облика, например «в маске». Её видите только вы, в модель она не уходит.'), '');
+    if (label === null) return;
+    const kept = saveLook(s, { names, path: ref.imagePath, label });
+    if (!kept) return;
+    save();
+    toast('success', kept.added ? tr(`Облик сохранён: {0}`, personTitle(kept.person)) : tr(`Этот облик уже сохранён: {0}`, personTitle(kept.person)), 4000);
+}
+
+function pickLook(ref, who, api, body) {
+    openLooks({
+        pick: {
+            who,
+            onpick: (person, look) => {
+                const before = applyLook(ref, person, look);
+                rememberRecent(getSettings(), look.path);
+                save(); afterChange(); api.rerender();
+                // No question before a filled row is replaced: one tap takes it back.
+                windowNote(body, tr(`«{0}» теперь в строке «{1}»`, personTitle(person), who), {
+                    action: tr('Отменить'),
+                    onaction: () => { undoLook(ref, before); save(); afterChange(); api.rerender(); },
+                });
+            },
+        },
+    });
+}
+
+/**
+ * One row. `slot` = 'char' | 'user' | 'npc'; `fallback` = the name used while the field is empty (the card's or the
+ * persona's), '' for an extra person.
+ */
+function personRow({ who, slot, ref, fallback = '', onRemove, api, body }) {
     const s = getSettings();
     const src = refSrc(ref);
-    const off = sendKey && s[sendKey] === false;
+    const names = String(ref.name || '').trim() || fallback;
+    const label = ref.name || who;
+    const on = portraitOn(ref, legacySend(s, slot));
     const menu = [
-        { label: src ? tr('Заменить портрет') : tr('Загрузить портрет'), onclick: () => uploadPortrait(ref, ref.name || who, api) },
-        src ? { label: tr('Посмотреть фото'), onclick: () => openViewer({ items: [{ src, caption: ref.name || who }] }) } : null,
-        src ? { label: tr('Обрезать'), onclick: () => cropPortrait(ref, ref.name || who, api) } : null,
+        { label: src ? tr('Заменить портрет') : tr('Загрузить портрет'), onclick: () => uploadPortrait(ref, label, api) },
+        { label: tr('Выбрать сохранённый облик'), onclick: () => pickLook(ref, who, api, body) },
+        recentPaths(s).length ? { label: tr('Недавние картинки'), onclick: () => openRecent(ref, who, api) } : null,
+        canReadClipboard() ? { label: tr('Вставить из буфера'), onclick: () => pastePortrait(ref, label, api) } : null,
+        src ? { label: tr('Сохранить как облик'), onclick: () => saveAsLook(ref, names) } : null,
+        src ? { label: tr('Посмотреть фото'), onclick: () => openViewer({ items: [{ src, caption: label }] }) } : null,
+        src ? { label: tr('Обрезать'), onclick: () => cropPortrait(ref, label, api) } : null,
         // The file stays on disk: other characters and saved looks may use the same picture.
         src ? { label: tr('Убрать портрет'), onclick: () => { ref.imagePath = ''; ref.imageBase64 = ''; delete ref.imageData; save(); afterChange(); api.rerender(); } } : null,
-        sendKey && src ? { label: off ? tr('Отправлять портрет') : tr('Не отправлять портрет'), onclick: () => { s[sendKey] = off; save(); api.rerender(); } } : null,
         onRemove ? { label: tr('Удалить строку'), danger: true, onclick: onRemove } : null,
     ];
+    // The switch belongs to this row of this character: the picture and the names stay while it is off.
+    const send = src ? h('label', { class: 'checkbox_label sbi-send', title: tr('Слать этот портрет в картинки') },
+        h('input', { type: 'checkbox', checked: on, 'aria-label': tr(`Слать портрет: {0}`, who), onchange: (e) => { ref.send = e.target.checked; save(); afterChange(); api.rerender(); } }),
+        h('span', {}, tr('слать'))) : null;
+    // Shown while a portrait that is on has no name to be found by; it follows the typing without a rebuild of the row.
+    const nameless = src && on ? h('div', { class: 'sbi-hint warn', hidden: hasUsableName(names) }, tr('Без имени портрет не уйдёт: впишите имя, как в чате.')) : null;
     return h('div', { class: 'sbi-person' },
-        h('button', { type: 'button', class: `sbi-ava${off ? ' off' : ''}`, 'aria-label': src ? tr(`Заменить портрет: {0}`, who) : tr(`Загрузить портрет: {0}`, who), title: off ? tr('Портрет не отправляется') : '', onclick: () => uploadPortrait(ref, ref.name || who, api) },
+        h('button', { type: 'button', class: `sbi-ava${src && !on ? ' off' : ''}`, 'aria-label': src ? tr(`Заменить портрет: {0}`, who) : tr(`Загрузить портрет: {0}`, who), title: src && !on ? tr('Портрет не отправляется') : '', onclick: () => uploadPortrait(ref, label, api) },
             src ? h('img', { src, alt: '' }) : '＋'),
-        h('div', {}, h('div', { class: 'sbi-who' }, off ? tr(`{0} · портрет не отправляется`, who) : who),
+        h('div', {}, h('div', { class: 'sbi-wholine' }, h('span', { class: 'sbi-who' }, who), send),
             h('input', {
-                class: 'text_pole sbi-in', type: 'text', value: ref.name || '', placeholder, 'aria-label': tr(`Имена: {0}`, who), autocomplete: 'off',
-                oninput: (e) => { ref.name = e.target.value; if (ref.name.trim()) delete ref.fresh; save(); },
+                class: 'text_pole sbi-in', type: 'text', value: ref.name || '', placeholder: fallback || tr('имя, как в чате'), 'aria-label': tr(`Имена: {0}`, who), autocomplete: 'off',
+                oninput: (e) => {
+                    ref.name = e.target.value; if (ref.name.trim()) delete ref.fresh; save();
+                    if (nameless) nameless.hidden = hasUsableName(ref.name.trim() || fallback);
+                },
                 onchange: () => afterChange(),
-            })),
+            }),
+            nameless),
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': tr(`Ещё: {0}`, who), onclick: (e) => openMenu(e.currentTarget, menu) }, '⋯'));
+}
+
+/** Do portraits go out with the connection chosen now; when not, why and what to do next. */
+function routeLine(api, plugin = null) {
+    const s = getSettings();
+    const state = portraitRouteState(s, { plugin, cost: NAI_REF_COST });
+    if (!state.text) return null;
+    const line = h('div', { class: 'sbi-routeline' }, h('p', { class: `sbi-hint${state.code === 'ok' ? '' : ' warn'}` }, state.text),
+        state.code === 'switch' ? h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: () => openRefsPicker(() => { afterChange(); api.rerender(); }) }, tr('Открыть «Референсы»')) : null);
+    // Whether the server plugin is there is known only after asking it; the line is corrected when the answer says no.
+    if (plugin === null && s.apiType === 'novelai' && state.code !== 'textonly' && state.code !== 'model') {
+        pluginAvailable().then((ok) => { if (!ok && line.isConnected) line.replaceWith(routeLine(api, false) || ''); }).catch(() => {});
+    }
+    return line;
 }
 
 function build(body, api) {
     const s = getSettings();
     const cn = charName();
     const refs = characterRefs(s, cn);
-    body.append(h('p', { class: 'sbi-hint' }, tr('Портрет уходит в картинку, когда имя есть в её описании. Несколько имён через запятую.')));
+    body.append(h('p', { class: 'sbi-hint' }, tr('Портрет уходит в картинку, когда имя есть в её описании целиком. Несколько имён пишутся через запятую.')));
     const list = h('div', {});
     list.append(
-        personRow({ who: tr('Герой'), ref: refs.charRef, placeholder: cn || tr('имя, как в чате'), sendKey: 'sendCharAvatar', api }),
-        personRow({ who: tr('Я'), ref: refs.userRef, placeholder: userName() || tr('имя, как в чате'), sendKey: 'sendUserAvatar', api }));
+        personRow({ who: tr('Герой'), slot: 'char', ref: refs.charRef, fallback: cn, api, body }),
+        personRow({ who: tr('Я'), slot: 'user', ref: refs.userRef, fallback: userName(), api, body }));
     listedNpcs(refs).forEach(({ npc, index }, n) => list.append(personRow({
-        who: tr(`Ещё персонаж {0}`, n + 1), ref: npc, placeholder: tr('имя, как в чате'), api,
+        who: tr(`Ещё персонаж {0}`, n + 1), slot: 'npc', ref: npc, api, body,
         onRemove: () => { removeNpc(refs, index); save(); afterChange(); api.rerender(); },
     })));
     body.append(list, h('button', {
         type: 'button', class: 'menu_button sbi-btn full', onclick: () => {
             addNpc(refs); save(); api.rerender();
-            const inputs = body.querySelectorAll('.sbi-person input');
+            const inputs = body.querySelectorAll('.sbi-person input[type="text"]');
             inputs[inputs.length - 1]?.focus();
         },
     }, tr('＋ Добавить ещё кого-то')));
     if (!cn) body.append(h('p', { class: 'sbi-hint' }, tr('Чат не открыт: это общие портреты. У каждого персонажа свои.')));
-    if (s.apiType === 'novelai') {
-        body.append(h('p', { class: 'sbi-hint' }, tr('NovelAI берёт портреты только как платные референсы на V5: «Картинка» → «Референсы».')));
-    }
-    // Rows that lost both name and picture are dropped when the window closes.
-    void hasPicture;
+    const line = routeLine(api);
+    if (line) body.append(line);
 }
 
 export function openCharacters(onchange = null) {
     if (onchange) afterChange = onchange;
     return openWindow({
         id: 'sable_images_characters', title: tr('Портреты'), build,
+        actions: [{ icon: 'fa-users', label: tr('Сохранённые облики'), onclick: () => openLooks() }],
         onclose: () => {
+            // Rows that lost both name and picture are dropped when the window closes.
             const refs = characterRefs(getSettings(), charName());
             refs.npcReferences = refs.npcReferences.filter(n => !(n?.fresh && !String(n.name || '').trim() && !hasPicture(n)));
             save(); afterChange();

@@ -224,3 +224,15 @@ export function downloadText(filename, text, mime = 'application/json') {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/** Can this page ask the browser for the clipboard's contents (a secure page in a browser that has the call). */
+export const canReadClipboard = () => typeof navigator !== 'undefined' && typeof navigator.clipboard?.read === 'function';
+
+/** The picture in the clipboard as a Blob; null when it holds none. Throws when the browser refuses to show the clipboard. */
+export async function clipboardPicture() {
+    for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find(t => t.startsWith('image/'));
+        if (type) return await item.getType(type);
+    }
+    return null;
+}

@@ -1,6 +1,6 @@
 // Portrait slots per character, and the plan of which pictures go into one request. Pure.
 
-import { nameIsInPrompt, matchNpcReferences, hasPicture } from './names.js';
+import { nameIsInPrompt, matchNpcReferences, hasPicture, firstName } from './names.js';
 import { maxGenerationRefs } from './routes.js';
 import { sendFlags } from './migrate.js';
 
@@ -39,6 +39,51 @@ export function removeNpc(refs, index) {
     return refs.npcReferences.splice(index, 1)[0];
 }
 
+/**
+ * Is this row's portrait sent. Each row keeps its own switch (`send`), so it belongs to one character's chats.
+ * A row that was never switched follows the old switch for all characters (`legacy`: sendCharAvatar /
+ * sendUserAvatar), so a face someone turned off before stays off.
+ */
+export function portraitOn(ref, legacy = true) {
+    if (typeof ref?.send === 'boolean') return ref.send;
+    return legacy !== false;
+}
+
+/** The old switch for all characters that stands behind a row: the hero's, mine, or none (an extra person). */
+export const legacySend = (settings, slot) => (slot === 'char' ? settings?.sendCharAvatar : slot === 'user' ? settings?.sendUserAvatar : true);
+
+/**
+ * Every row that has a picture, with what the text of a picture decides for it:
+ *   { slot: 'char'|'user'|'npc', name, ref, state: 'off' | 'nomatch' | 'want' }
+ * `name` is the first name of the row (the card's or the persona's name for an empty field). `lower` = the text, lower case.
+ */
+export function portraitRows({ settings, refs, lower, charName, userName }) {
+    const out = [];
+    const add = (slot, ref, names) => {
+        if (!hasPicture(ref)) return;
+        const state = !portraitOn(ref, legacySend(settings, slot)) ? 'off' : nameIsInPrompt(names, lower) ? 'want' : 'nomatch';
+        out.push({ slot, name: firstName(names), ref, state });
+    };
+    add('char', refs?.charRef, String(refs?.charRef?.name || charName || '').trim());
+    add('user', refs?.userRef, String(refs?.userRef?.name || userName || '').trim());
+    for (const npc of refs?.npcReferences || []) if (npc) add('npc', npc, String(npc.name || '').trim());
+    return out;
+}
+
+export const PORTRAIT_CODES = Object.freeze(['sent', 'nomatch', 'off', 'nofile', 'limit', 'route']);
+
+/**
+ * What happened to each portrait in one request: [{ name, code }] in row order.
+ * `outcome` = Map(ref → 'sent' | 'nofile' | 'limit') for the wanted ones, or null when the connection takes
+ * no portraits at all (every wanted one is then 'route'). A wanted row the request never reached counts as 'limit'.
+ */
+export function portraitReport(rows, outcome) {
+    return (rows || []).map(r => ({
+        name: r.name,
+        code: r.state !== 'want' ? r.state : !outcome ? 'route' : (outcome.get(r.ref) || 'limit'),
+    }));
+}
+
 /** Names shown in the «Персонажи» summary line. */
 export function refNames(refs, charName, userName) {
     const first = (v) => String(v || '').split(/[,;|/]/)[0].trim();
@@ -68,11 +113,11 @@ export function planReferences({ settings, refs, prompt, charName, userName }) {
     const all = [];
     const push = (d) => all.push(d);
 
-    if (settings.sendCharAvatar !== false && charInPrompt && hasPicture(refs?.charRef)) push({ kind: 'face', label: 'char_face', name: charDisplay, ref: refs.charRef });
-    if (settings.sendUserAvatar !== false && userInPrompt && hasPicture(refs?.userRef)) push({ kind: 'face', label: 'user_face', name: userDisplay, ref: refs.userRef });
+    if (portraitOn(refs?.charRef, settings.sendCharAvatar) && charInPrompt && hasPicture(refs?.charRef)) push({ kind: 'face', label: 'char_face', name: charDisplay, ref: refs.charRef });
+    if (portraitOn(refs?.userRef, settings.sendUserAvatar) && userInPrompt && hasPicture(refs?.userRef)) push({ kind: 'face', label: 'user_face', name: userDisplay, ref: refs.userRef });
     if (wardrobeOn && charInPrompt && sendFlags(w.sendBot).photo) push({ kind: 'outfit', label: 'char_outfit', name: charDisplay, who: 'bot' });
     if (wardrobeOn && userInPrompt && sendFlags(w.sendUser).photo) push({ kind: 'outfit', label: 'user_outfit', name: userDisplay, who: 'user' });
-    for (const npc of matchNpcReferences(prompt, refs?.npcReferences || [])) push({ kind: 'npc', label: 'npc_matched', name: npc.name, ref: npc });
+    for (const npc of matchNpcReferences(prompt, refs?.npcReferences || [])) if (portraitOn(npc)) push({ kind: 'npc', label: 'npc_matched', name: npc.name, ref: npc });
 
     return {
         plan: all.slice(0, max), all, max, charInPrompt, userInPrompt, charDisplay, userDisplay,
@@ -84,14 +129,16 @@ export function planReferences({ settings, refs, prompt, charName, userName }) {
 /**
  * Load descriptors in order and keep the first `max` that give a picture. `load(d)` → the picture or a falsy
  * value for an empty slot / failed file; a throwing load counts as empty. Returns [{ d, value }].
+ * `seen` (a Map) gets what became of each descriptor that has a `ref`: 'sent', 'nofile', or 'limit' for those past the limit.
  */
-export async function takeUsable(list, max, load) {
+export async function takeUsable(list, max, load, seen = null) {
     const out = [];
     for (const d of list || []) {
-        if (out.length >= max) break;
+        if (out.length >= max) { if (d?.ref) seen?.set(d.ref, 'limit'); continue; }
         let value = null;
         try { value = await load(d); } catch { value = null; }
         if (value) out.push({ d, value });
+        if (d?.ref) seen?.set(d.ref, value ? 'sent' : 'nofile');
     }
     return out;
 }
@@ -106,15 +153,15 @@ export function naiPortraitSources({ settings, refs, hay, charName, userName }) 
     const w = settings.wardrobe || {};
     const wardrobeOn = w.wardrobeEnabled !== false;
     const owners = [
-        { ref: refs?.charRef, name: String(refs?.charRef?.name || charName || '').trim(), who: 'bot', face: settings.sendCharAvatar !== false, outfit: sendFlags(w.sendBot).photo },
-        { ref: refs?.userRef, name: String(refs?.userRef?.name || userName || '').trim(), who: 'user', face: settings.sendUserAvatar !== false, outfit: sendFlags(w.sendUser).photo },
+        { ref: refs?.charRef, name: String(refs?.charRef?.name || charName || '').trim(), who: 'bot', face: portraitOn(refs?.charRef, settings.sendCharAvatar), outfit: sendFlags(w.sendBot).photo },
+        { ref: refs?.userRef, name: String(refs?.userRef?.name || userName || '').trim(), who: 'user', face: portraitOn(refs?.userRef, settings.sendUserAvatar), outfit: sendFlags(w.sendUser).photo },
     ];
     for (const o of owners) {
         if (!nameIsInPrompt(o.name, hay)) continue;
         if (o.face && hasPicture(o.ref)) out.push({ kind: 'face', name: o.name, ref: o.ref });
         if (wardrobeOn && o.outfit) out.push({ kind: 'outfit', name: o.name, who: o.who });
     }
-    for (const npc of matchNpcReferences(hay, refs?.npcReferences || [])) out.push({ kind: 'npc', name: npc.name, ref: npc });
+    for (const npc of matchNpcReferences(hay, refs?.npcReferences || [])) if (portraitOn(npc)) out.push({ kind: 'npc', name: npc.name, ref: npc });
     return out;
 }
 

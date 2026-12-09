@@ -56,7 +56,16 @@ const sable = fresh ? undefined : {
     novelaiVia: q.get('via') || 'account',
     novelaiModel: q.get('model') || 'nai-diffusion-4-5-full',
     endpoint: e2e ? location.origin + '/mock' : q.get('api') ? 'https://api.example.com' : '', apiKey: e2e || q.get('api') ? 'test-key' : '',
-    perCharacterRefs: { Mira: { charRef: { name: 'Mira, Мира', imagePath: pic('M', 200), imageBase64: '' }, userRef: { name: '', imagePath: '', imageBase64: '' }, npcReferences: [{ name: 'Tess', imagePath: pic('T', 320), imageBase64: '' }] } },
+    // ?anlas=1 allows paid pictures; ?stylename=X gives the drawn pictures a style name; ?realpic=1 makes the hero's portrait a real file.
+    novelaiAllowAnlas: q.get('anlas') === '1',
+    slayStyleName: q.get('stylename') || '',
+    perCharacterRefs: { Mira: { charRef: { name: 'Mira, Мира', imagePath: q.get('realpic') === '1' ? '/mock/saved-900.png' : pic('M', 200), imageBase64: '' }, userRef: { name: '', imagePath: '', imageBase64: '' }, npcReferences: [{ name: 'Tess', imagePath: pic('T', 320), imageBase64: '' }] } },
+    // Saved looks and recent portrait pictures (files of the pretend server; ?looks=0 starts without them). One recent file is gone.
+    savedChars: q.get('looks') === '0' ? [] : [
+        { id: 'c1', names: 'Kai, Кай', looks: [{ id: 'l1', label: 'mask', path: '/mock/saved-901.png', addedAt: 1 }, { id: 'l2', label: 'robes', path: '/mock/saved-902.png', addedAt: 2 }] },
+        { id: 'c2', names: 'Lena', looks: [{ id: 'l3', label: '', path: '/mock/saved-903.png', addedAt: 3 }] },
+    ],
+    recentRefs: q.get('looks') === '0' ? [] : [{ path: '/mock/saved-901.png', lastUsed: 2 }, { path: '/mock/gone.png', lastUsed: 1 }],
     wardrobe: {
         items: [item('a', 'Red dress', 'full', 0, { favourite: true }), item('b', 'Linen shirt', 'top', 40), item('c', 'Jeans', 'bottom', 210), item('d', 'Boots', 'shoes', 25), item('e', 'Silver chain', 'accessories', 180), item('f', 'Braid', 'hair', 280), item('g', 'Old coat', 'full', 100, { hidden: true })],
         activeOutfits: { Mira: { mode: 'full', botMode: 'full', userMode: 'parts', bot: { full: 'a', accessories: 'e' }, user: { top: 'b', bottom: 'c' } } },
@@ -66,7 +75,7 @@ const handlers = {};
 const store = sable ? { sable_images: sable } : {};
 const ask = (title, value, input) => new Promise((resolve) => {
     const d = document.createElement('dialog');
-    const p = document.createElement('p'); p.textContent = title;
+    const p = document.createElement("p"); p.append(title);
     const t = document.createElement('textarea'); t.value = value || ''; t.hidden = !input;
     const ok = document.createElement('button'); ok.textContent = 'OK';
     const no = document.createElement('button'); no.textContent = 'Отмена';

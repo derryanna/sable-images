@@ -5,7 +5,7 @@
 //    picture again reuses that file instead of writing another copy.
 
 export const REFS_BACKUP_KEY = 'sable_images_refs_v1';
-const BACKUP_FIELDS = ['perCharacterRefs', 'charRef', 'userRef', 'npcReferences'];
+const BACKUP_FIELDS = ['perCharacterRefs', 'charRef', 'userRef', 'npcReferences', 'savedChars'];
 const HASH_MAP_MAX = 1000;
 
 /**
@@ -14,7 +14,7 @@ const HASH_MAP_MAX = 1000;
  */
 export const portraitsKey = (holder) => JSON.stringify(BACKUP_FIELDS.map(k => holder?.[k] ?? null));
 
-/** The backup of the portrait slots (assignments and names). Stamps `settings.refsSavedAt` with the same time. */
+/** The backup of the portrait slots (assignments and names) and of the saved looks. Stamps `settings.refsSavedAt` with the same time. */
 export function refsBackup(settings, now = Date.now()) {
     settings.refsSavedAt = now;
     const out = { savedAt: now };
@@ -27,6 +27,7 @@ const SHAPE_OK = {
     charRef: (v) => !!v && typeof v === 'object' && !Array.isArray(v),
     userRef: (v) => !!v && typeof v === 'object' && !Array.isArray(v),
     npcReferences: (v) => Array.isArray(v),
+    savedChars: (v) => Array.isArray(v),
 };
 
 /**
@@ -87,4 +88,27 @@ export function rememberRefPath(settings, hash, path, now = Date.now()) {
 
 export function forgetRefPath(settings, hash) {
     if (settings?.refHashMap && hash) delete settings.refHashMap[hash];
+}
+
+// 3. The pictures used for portraits lately (SLAY's `recentRefs`: [{ path, lastUsed }], newest first), so a face
+//    can be put into another row without finding its file again.
+export const RECENT_MAX = 10;
+
+const recentPath = (r) => (typeof r === 'string' ? r : r?.path) || '';
+
+/** Paths of the recent portrait pictures, newest first, each once. */
+export function recentPaths(settings) {
+    const seen = new Set();
+    return (Array.isArray(settings?.recentRefs) ? settings.recentRefs : []).map(recentPath).filter(p => p && !seen.has(p) && seen.add(p));
+}
+
+/** Put a saved picture at the top of the recent ones; the oldest go past ten. Only files count, not inline pictures. */
+export function rememberRecent(settings, path, now = Date.now()) {
+    if (!settings || typeof path !== 'string' || !path || path.startsWith('data:')) return;
+    const rest = (Array.isArray(settings.recentRefs) ? settings.recentRefs : []).filter(r => recentPath(r) && recentPath(r) !== path);
+    settings.recentRefs = [{ path, lastUsed: now }, ...rest].slice(0, RECENT_MAX);
+}
+
+export function forgetRecent(settings, path) {
+    if (Array.isArray(settings?.recentRefs)) settings.recentRefs = settings.recentRefs.filter(r => recentPath(r) !== path);
 }

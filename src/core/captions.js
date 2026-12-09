@@ -23,3 +23,30 @@ export function styleLabelFor(meta, src) {
     const key = imageFileKey(src);
     return key ? String(meta?.[STYLE_META_KEY]?.[key] || '') : '';
 }
+
+// Which portraits went with a picture: { picture file name: [[name, code], …] }, next to the style names.
+// Only names and short codes are kept (see PORTRAIT_CODES in refs.js).
+export const PORTRAITS_META_KEY = 'sable_image_portraits';
+const PORTRAITS_MAX = 20;
+
+/** Remember what happened to each portrait when this picture was drawn. Returns true when something was written. */
+export function rememberPortraits(meta, path, report) {
+    const key = imageFileKey(path);
+    const rows = (Array.isArray(report) ? report : [])
+        .filter(r => r && String(r.name || '').trim() && typeof r.code === 'string')
+        .slice(0, PORTRAITS_MAX)
+        .map(r => [String(r.name).trim().slice(0, 40), r.code.slice(0, 12)]);
+    if (!meta || typeof meta !== 'object' || !key || !rows.length) return false;
+    const map = meta[PORTRAITS_META_KEY] && typeof meta[PORTRAITS_META_KEY] === 'object' ? meta[PORTRAITS_META_KEY] : (meta[PORTRAITS_META_KEY] = {});
+    map[key] = rows;
+    return true;
+}
+
+/** [{ name, code }] stored for a picture; [] when nothing was. */
+export function portraitsFor(meta, src) {
+    const key = imageFileKey(src);
+    const rows = key ? meta?.[PORTRAITS_META_KEY]?.[key] : null;
+    return (Array.isArray(rows) ? rows : [])
+        .filter(r => Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'string')
+        .map(([name, code]) => ({ name, code }));
+}

@@ -4,7 +4,7 @@ import { ctx, getSettings, imageFolder, slayIsRunning, toast, log } from '../st/
 import { saveGenerated, fileExists, FETCH_TIMEOUT } from '../st/files.js';
 import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagInMessageSource, replacePathInMessage, recordPathChange, addedRoots } from '../core/message.js';
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
-import { rememberStyle, styleLabelFor } from '../core/captions.js';
+import { rememberStyle, styleLabelFor, rememberPortraits, portraitsFor } from '../core/captions.js';
 import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
 import { generateForTag } from './generate.js';
 import { h } from '../ui/dom.js';
@@ -54,7 +54,7 @@ function errorPlaceholder(advice, detail, instruction) {
 /** A redraw failed and the old picture stayed: a line under it says why, with «Ещё раз». Gone on the next try. */
 function failNote(wrap, advice) {
     clearNote(wrap);
-    const cap = wrap.nextElementSibling?.classList.contains('sbi-stylecap') ? wrap.nextElementSibling : null;
+    const cap = captionsOf(wrap).pop() || null;
     const note = h('div', { class: 'sbi sbi-ph sbi-ph-error sbi-note', role: 'alert' },
         h('div', { class: 'sbi-ph-text' }, h('div', { class: 'sbi-ph-label' }, advice)),
         againButton(() => wrap.querySelector('[data-iig-instruction]')),
@@ -62,16 +62,24 @@ function failNote(wrap, advice) {
     (cap || wrap).after(note);
 }
 
-function clearNote(wrap) {
+/** What hangs right under a picture, in order: the style name, then the «which portraits went» fold. */
+function captionsOf(wrap) {
+    const out = [];
     let next = wrap?.nextElementSibling;
-    if (next?.classList.contains('sbi-stylecap')) next = next.nextElementSibling;
+    for (const cls of ['sbi-stylecap', 'sbi-usedcap']) if (next?.classList.contains(cls)) { out.push(next); next = next.nextElementSibling; }
+    return out;
+}
+
+function clearNote(wrap) {
+    const last = captionsOf(wrap).pop() || wrap;
+    const next = last?.nextElementSibling;
     if (next?.classList.contains('sbi-note')) next.remove();
 }
 
-/** The picture's place without what hangs under it (style name, failure line): the thing a new picture replaces. */
+/** The picture's place without what hangs under it (style name, portraits fold, failure line): the thing a new picture replaces. */
 function bareSpot(el) {
     clearNote(el);
-    if (el?.nextElementSibling?.classList.contains('sbi-stylecap')) el.nextElementSibling.remove();
+    for (const cap of captionsOf(el)) cap.remove();
     return el;
 }
 
@@ -171,12 +179,13 @@ async function drawTag(job, tag, slot, index) {
     const markup = clearFailed(tag.isNewFormat ? tag.fullMatch : legacyToImgTag(tag));
     const oldPath = currentSrc(markup);
     try {
-        const { dataUrl, styleLabel } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t) });
+        const { dataUrl, styleLabel, portraits } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t) });
         slot.setLabel(tr('Сохраняю…'));
         const path = await saveGenerated(dataUrl, imageFolder()).catch((e) => { throw failure(e.message, 'save'); });
         try {
             const c = ctx();
-            if (rememberStyle(c.chatMetadata, path, styleLabel)) (c.saveMetadataDebounced || c.saveMetadata)?.();
+            const styled = rememberStyle(c.chatMetadata, path, styleLabel), listed = rememberPortraits(c.chatMetadata, path, portraits);
+            if (styled || listed) (c.saveMetadataDebounced || c.saveMetadata)?.();
         } catch (e) { log('WARN', `style name not remembered: ${e.message}`); }
         slot.stop();
         replaceTagInMessageSource(message, tag, withSrc(markup, path), { swipeId });
@@ -301,10 +310,40 @@ function syncStyleCaption(wrap, img) {
     let cap = next?.classList?.contains('sbi-stylecap') ? next : null;
     let label = '';
     try { label = styleLabelFor(ctx().chatMetadata, img.getAttribute('src')); } catch { /* no chat open */ }
-    if (!label) { cap?.remove(); return; }
-    const text = `🎨 ${label}`;
-    if (!cap) { cap = h('span', { class: 'sbi-stylecap' }); wrap.after(cap); }
-    if (cap.textContent !== text) cap.textContent = text;
+    if (!label) { cap?.remove(); cap = null; }
+    else {
+        const text = `🎨 ${label}`;
+        if (!cap) { cap = h('span', { class: 'sbi-stylecap' }); wrap.after(cap); }
+        if (cap.textContent !== text) cap.textContent = text;
+    }
+    syncPortraitsCaption(cap || wrap, img);
+}
+
+const portraitOutcome = (code) => ({
+    sent: tr('отправлен'),
+    nomatch: tr('имени нет в описании картинки'),
+    off: tr('выключен в «Портретах»'),
+    nofile: tr('файл портрета не открылся'),
+    limit: tr('не поместился: картинок больше, чем берёт подключение'),
+    route: tr('не отправлен: подключение сейчас не берёт портреты (причина есть в «Портретах»)'),
+}[code] || tr('не отправлен'));
+
+/**
+ * A folded line under a picture: which portraits went into its request and why the others did not.
+ * It tells what was sent, not how alike the face came out. `after` = the element it follows.
+ */
+function syncPortraitsCaption(after, img) {
+    const next = after.nextElementSibling;
+    let fold = next?.classList?.contains('sbi-usedcap') ? next : null;
+    let rows = [];
+    try { rows = portraitsFor(ctx().chatMetadata, img.getAttribute('src')); } catch { /* no chat open */ }
+    if (!rows.length) { fold?.remove(); return; }
+    const key = JSON.stringify(rows);
+    if (fold?.dataset.key === key) return;
+    const fresh = h('details', { class: 'sbi-usedcap', dataset: { key } },
+        h('summary', {}, tr(`Портреты: ушло {0} из {1}`, rows.filter(r => r.code === 'sent').length, rows.length)),
+        rows.map(r => h('div', { class: r.code === 'sent' ? 'sbi-used-yes' : 'sbi-used-no' }, `${r.name}: ${portraitOutcome(r.code)}`)));
+    if (fold) { fresh.open = fold.open; fold.replaceWith(fresh); } else after.after(fresh);
 }
 
 const messageIdOf = (el) => Number(el.closest('.mes')?.getAttribute('mesid') ?? NaN);

@@ -3,14 +3,14 @@
 import { getSettings, save, charName, userName, log } from '../st/host.js';
 import { robustFetch, refBase64, urlToDataUrl, base64ToBlob, resizeToBase64 } from '../st/files.js';
 import { connectionProblem, bindLegacyKey } from '../core/routes.js';
-import { characterRefs, planReferences, takeUsable } from '../core/refs.js';
+import { characterRefs, planReferences, takeUsable, portraitRows, portraitReport } from '../core/refs.js';
 import { jobSettings } from '../core/profiles.js';
 import { decodeNumericEntities } from '../core/names.js';
 import { failure } from '../core/failures.js';
 import { buildDescription, outfitPromptPrefix, fullItem, partItems, collageGrid } from '../core/wardrobe.js';
 import {
     buildOpenAIChatRequest, buildOpenAIImagesRequest, buildGeminiRequest, buildAuthHeaders,
-    extractImageFromChatResponse, extractGeminiImage, isDirectImagesApiModel, isRetryableError, base64ImageMime,
+    extractImageFromChatResponse, extractGeminiImage, isDirectImagesApiModel, imagesApiTakesRefs, isRetryableError, base64ImageMime,
 } from '../core/requests.js';
 import { loadImage } from '../st/files.js';
 import { generateNovelAI } from './novelai.js';
@@ -40,7 +40,7 @@ export async function buildCollage(items) {
 }
 
 /** Load the planned pictures in order until `max` usable ones are in: an empty slot does not use up the limit. */
-async function loadPlanned(list, max, settings, cn) {
+async function loadPlanned(list, max, settings, cn, seen = null) {
     const loaded = await takeUsable(list, max, async (d) => {
         let base64 = null;
         if (d.kind === 'outfit') {
@@ -56,7 +56,7 @@ async function loadPlanned(list, max, settings, cn) {
             try { base64 = await resizeToBase64(`data:${base64ImageMime(base64)};base64,${base64}`, 1024, 'image/jpeg', 0.85); } catch { /* send as is */ }
         }
         return base64;
-    });
+    }, seen);
     // The real type travels with the bytes: a small PNG outfit stays PNG, a shrunk one is JPEG.
     return loaded.map(({ d, value }) => ({ base64: value, mime: base64ImageMime(value), label: d.label, name: d.name }));
 }
@@ -104,7 +104,8 @@ async function generateGemini(settings, { prompt, style, refs, tag }) {
 }
 
 /**
- * Draw the picture for one parsed instruction. Returns { dataUrl, styleLabel }.
+ * Draw the picture for one parsed instruction. Returns { dataUrl, styleLabel, portraits }:
+ * `portraits` = what became of each portrait row in this request ([{ name, code }], see portraitReport).
  * onStatus(text) reports progress for the placeholder.
  */
 export async function generateForTag(tag, { onStatus = null } = {}) {
@@ -131,7 +132,11 @@ export async function generateForTag(tag, { onStatus = null } = {}) {
     if (prefix) prompt = `${prefix}\n${prompt}`;
 
     // NovelAI takes no loose reference pictures (its Precise Reference path collects its own).
-    const refs = settings.apiType === 'novelai' ? [] : await loadPlanned(planned.all, planned.max, settings, cn);
+    const seen = new Map();
+    const refs = settings.apiType === 'novelai' ? [] : await loadPlanned(planned.all, planned.max, settings, cn, seen);
+    // The images API takes pictures for gpt-image only: on dall-e the loaded ones are left out of the request.
+    const takesRefs = !(settings.apiType === 'openai' && isDirectImagesApiModel(settings.model) && !imagesApiTakesRefs(settings.model));
+    const rows = portraitRows({ settings, refs: refsSlots, lower: String(prompt).toLowerCase(), charName: cn, userName: userName() });
     log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}; refs loaded=${refs.length}/${planned.max}`);
 
     const maxRetries = Math.max(0, Number(settings.maxRetries) || 0);
@@ -144,7 +149,7 @@ export async function generateForTag(tag, { onStatus = null } = {}) {
             const dataUrl = settings.apiType === 'gemini'
                 ? await generateGemini(settings, { prompt, style, refs, tag })
                 : await generateOpenAI(settings, { prompt, style, refs, tag });
-            return { dataUrl, styleLabel: settings.slayStyleName || '' };
+            return { dataUrl, styleLabel: settings.slayStyleName || '', portraits: portraitReport(rows, takesRefs ? seen : null) };
         } catch (error) {
             lastError = error;
             log('ERROR', `attempt ${attempt + 1} failed: ${error.message}`);
