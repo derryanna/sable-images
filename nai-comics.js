@@ -77,14 +77,15 @@ export const NAI_V5_SUFFIX = 'soft painterly shading';
  *   V5: vibes always off (V5 rejects 4.5 vibes) + NAI_V5_SUFFIX.
  *   4.5: the vibes ticked in the UI; none ticked → house set (night when the base is nsfw),
  *        limited to the vibe names the server actually has when serverVibes is given.
+ *   noVibes true: nothing goes, the house set included.
  */
-export function resolveNaiLook(instr, { settingsModel, uiVibes = [], serverVibes = null, blockModel = false } = {}) {
+export function resolveNaiLook(instr, { settingsModel, uiVibes = [], serverVibes = null, blockModel = false, noVibes = false } = {}) {
     const useBlock = blockModel && !!instr?.model;
     const model = (useBlock ? instr.model : settingsModel) || instr?.model || NAI_MODEL_V5;
     const v5 = isNaiV5(model);
     let vibes = [];
     let missing = [];
-    if (!v5) {
+    if (!v5 && !noVibes) {
         if (uiVibes.length) {
             vibes = uiVibes.map(v => ({ name: v.name, strength: v.strength }));
         } else {

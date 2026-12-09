@@ -210,6 +210,26 @@ export function pickFile(accept = 'image/*') {
     });
 }
 
+/** Let the person pick several files in one visit to the file chooser. Resolves with an array (empty when cancelled). */
+export function pickFiles(accept = 'image/*') {
+    return new Promise((resolve) => {
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.multiple = true;
+        if (accept) inp.accept = accept;
+        inp.style.display = 'none';
+        inp.addEventListener('change', () => { resolve([...(inp.files || [])]); inp.remove(); });
+        inp.addEventListener('cancel', () => { resolve([]); inp.remove(); });
+        document.body.appendChild(inp);
+        inp.click();
+    });
+}
+
+/** Put a text into the clipboard. False when the browser has no such call or refuses. */
+export async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+
 export function base64ToBlob(b64, mime = 'image/jpeg') {
     const bin = atob(b64);
     const arr = new Uint8Array(bin.length);

@@ -138,3 +138,18 @@ export function windowNote(body, text, { action = '', onaction = null, ms = 7000
     setTimeout(() => note.remove(), ms);
     return note;
 }
+
+/**
+ * A bar that stays at the lower edge of a window while something lasts (a style being tried on): it survives rebuilds
+ * of the body. Call it again with the new content, or with nothing to take it away. `body` = the window's body.
+ */
+export function windowBar(body, ...content) {
+    const win = body?.closest?.('.sbi-win');
+    if (!win) return null;
+    win.querySelector(':scope > .sbi-winbar')?.remove();
+    const parts = content.flat(Infinity).filter(Boolean);
+    if (!parts.length) return null;
+    const bar = h('div', { class: 'sbi-winbar', role: 'status' }, parts);
+    win.append(bar);
+    return bar;
+}

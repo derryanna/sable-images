@@ -1,6 +1,6 @@
 // Messages: find instructions, show a placeholder, draw, write the result back into the chat.
 
-import { ctx, getSettings, imageFolder, slayIsRunning, toast, log } from '../st/host.js';
+import { ctx, getSettings, save, imageFolder, slayIsRunning, toast, log } from '../st/host.js';
 import { saveGenerated, fileExists, FETCH_TIMEOUT } from '../st/files.js';
 import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagInMessageSource, replacePathInMessage, recordPathChange, addedRoots } from '../core/message.js';
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
@@ -188,6 +188,9 @@ async function drawTag(job, tag, slot, index) {
             if (styled || listed) (c.saveMetadataDebounced || c.saveMetadata)?.();
         } catch (e) { log('WARN', `style name not remembered: ${e.message}`); }
         slot.stop();
+        // The first picture ever drawn: the newcomer's next-step line in the panel has done its job.
+        const live = getSettings();
+        if (live.drewOnce !== true) { live.drewOnce = true; save(); }
         replaceTagInMessageSource(message, tag, withSrc(markup, path), { swipeId });
         if (isLiveImagePath(oldPath)) {
             recordPathChange(moved, oldPath, path);

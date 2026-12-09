@@ -14,20 +14,33 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsIvt2xDmNYJvYbACS/W8FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywKpDwF4FxYNTQAAAABJRU5ErkJggg==';
 const last = {};
 // /mock/mode?fail=429&slow=1500 makes the pretend service fail with that status or answer late; fail=0&slow=0 puts it back.
-// noplugin=1 takes the pretend nai-vibe plugin away.
-const mode = { fail: 0, slow: 0, noplugin: 0 };
+// noplugin=1 takes the pretend nai-vibe plugin away. token=1: NovelAI turns the tavern's token down, token=2: the tavern has none.
+// house=1 puts the built-in vibe's file on the pretend server.
+const mode = { fail: 0, slow: 0, noplugin: 0, token: 0, house: 0 };
+const HOUSE_VIBE = 'aur10';
 let saved = 0;
+const uploaded = { vibes: [], refs: [] };
 const json = (res, data, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
 
 createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     // A pretend nai-vibe plugin, so the vibes and references windows have something to show.
     if (mode.noplugin && url.pathname.startsWith('/api/plugins/nai-vibe/')) return json(res, { error: 'no plugin' }, 404);
-    if (url.pathname === '/api/plugins/nai-vibe/vibes') return json(res, [{ name: 'soft-light.naiv4vibe', strength: 0.6, models: ['v4-5full'] }, { name: 'ink.naiv4vibe', strength: 0.4, models: ['v4-5full'] }]);
-    if (url.pathname === '/api/plugins/nai-vibe/refs') return json(res, [{ name: 'hero.png' }]);
+    // The tavern's own NovelAI status call, as SillyTavern answers it.
+    if (url.pathname === '/api/novelai/status') { if (mode.token === 2) { res.writeHead(400); return res.end(); } return json(res, mode.token === 1 ? { error: true } : { tier: 3, trainingStepsLeft: { fixedTrainingStepsLeft: 9000, purchasedTrainingSteps: 150 } }); }
+    // Uploads to the pretend plugin: a file whose name has «bad» in it is refused.
+    if (req.method === 'POST' && (url.pathname === '/api/plugins/nai-vibe/vibes' || url.pathname === '/api/plugins/nai-vibe/refs')) {
+        let raw = ''; for await (const chunk of req) raw += chunk;
+        const name = String(JSON.parse(raw).name || '');
+        if (name.includes('bad')) { res.writeHead(400); return res.end('not a file this plugin takes'); }
+        uploaded[url.pathname.endsWith('vibes') ? 'vibes' : 'refs'].push(name);
+        return json(res, { name });
+    }
+    if (url.pathname === '/api/plugins/nai-vibe/vibes') return json(res, [{ name: 'soft-light.naiv4vibe', strength: 0.6, models: ['v4-5full'] }, { name: 'ink.naiv4vibe', strength: 0.4, models: ['v4-5full'] }, ...(mode.house ? [{ name: HOUSE_VIBE, strength: 0.6, models: ['v4-5full'] }] : []), ...uploaded.vibes.map(name => ({ name, strength: 0.6, models: [] }))]);
+    if (url.pathname === '/api/plugins/nai-vibe/refs') return json(res, [{ name: 'hero.png' }, ...uploaded.refs.map(name => ({ name }))]);
     // A pretend picture service and a pretend tavern upload, for ?e2e=1: one picture drawn end to end.
     if (url.pathname === '/mock/last') return json(res, last);
-    if (url.pathname === '/mock/mode') { for (const k of ['fail', 'slow', 'noplugin']) if (url.searchParams.has(k)) mode[k] = Number(url.searchParams.get(k)) || 0; return json(res, mode); }
+    if (url.pathname === '/mock/mode') { for (const k of ['fail', 'slow', 'noplugin', 'token', 'house']) if (url.searchParams.has(k)) mode[k] = Number(url.searchParams.get(k)) || 0; return json(res, mode); }
     if (req.method === 'POST' && (url.pathname.startsWith('/mock/') || url.pathname === '/api/images/upload')) {
         let raw = ''; for await (const chunk of req) raw += chunk;
         let body = {}; try { body = JSON.parse(raw); } catch { /* form data */ }

@@ -58,6 +58,11 @@ export const DEFAULTS = Object.freeze({
     imageSize: '1K',
     slayStyle: '',
     slayStyleName: '',
+    // Saved style texts for the prose services; the one that is on is mirrored into slayStyle / slayStyleName.
+    textStyles: [],
+    textStyleActive: '',
+    // A picture was drawn at least once: the newcomer's next-step line is no longer shown.
+    drewOnce: false,
     // NovelAI (names shared with nai-library.js)
     novelaiVia: 'account',
     novelaiModel: 'nai-diffusion-5-full',
@@ -76,6 +81,8 @@ export const DEFAULTS = Object.freeze({
     novelaiNegativePrompt: '',
     novelaiQuality: true,
     novelaiVibes: [],
+    // «Без вайбов»: nothing goes on V4.5, the built-in vibe included.
+    novelaiVibesOff: false,
     novelaiPreciseRefs: [],
     novelaiPortraitRefs: false,
     // Order of the styles / negatives lists: 'added' (as they were added) or 'alpha'. Favourites stay on top.
@@ -124,6 +131,18 @@ export function ensureSettings(store) {
     if (!Array.isArray(s.novelaiVibes)) s.novelaiVibes = [];
     if (!Array.isArray(s.novelaiPreciseRefs)) s.novelaiPreciseRefs = [];
     return s;
+}
+
+/** Automatic retries after a failed attempt: 0 to 5. */
+export function retryCount(settings = {}) {
+    const n = Math.round(Number(settings.maxRetries));
+    return Number.isFinite(n) ? Math.min(5, Math.max(0, n)) : 0;
+}
+
+/** The wait before the first retry, in seconds: 0.5 to 30 (it doubles with every further attempt). */
+export function retryDelaySeconds(settings = {}) {
+    const ms = Number(settings.retryDelay);
+    return Number.isFinite(ms) && ms > 0 ? Math.min(30, Math.max(0.5, ms / 1000)) : 1;
 }
 
 /** True when the stored api type is one this extension can draw with. */

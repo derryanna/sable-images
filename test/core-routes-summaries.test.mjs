@@ -34,8 +34,10 @@ test('vibes are drawn only on V4.5 through the own account', () => {
 });
 
 test('references are drawn only where they work', () => {
-    assert.equal(visibleRows(nai()).refs, false, 'needs Anlas');
+    assert.equal(visibleRows(nai()).refs, true, 'the row stays with paid pictures off');
+    assert.equal(visibleRows(nai()).refsPaused, true, 'and reads as paused');
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true })).refs, true);
+    assert.equal(visibleRows(nai({ novelaiAllowAnlas: true })).refsPaused, false);
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiModel: 'nai-diffusion-5-curated' })).refs, true);
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiModel: 'nai-diffusion-5-full-medium' })).refs, false);
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiModel: 'nai-diffusion-4-5-full' })).refs, false);

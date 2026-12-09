@@ -2,18 +2,22 @@
 
 import * as nl from '../../nai-library.js';
 import { h, select, seg, row, switchRow, card, persistedSet, openMenu } from './dom.js';
-import { getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning } from '../st/host.js';
-import { EXT_NAME, isKnownApiType } from '../core/settings.js';
+import { getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers } from '../st/host.js';
+import { copyText } from '../st/files.js';
+import { EXT_NAME, isKnownApiType, retryCount, retryDelaySeconds } from '../core/settings.js';
 import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, keyBinding, keyUsable, bindLegacyKey, rebindAfterAddress, KEY_MISMATCH_TEXT } from '../core/routes.js';
-import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, SAMPLER_NAMES } from '../core/summaries.js';
+import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, vibesLabel, refsLabel, SAMPLER_NAMES } from '../core/summaries.js';
+import { naiTokenVerdict, naisteraTokenVerdict, pluginLine, checkKey, nextStep, starterInstruction } from '../core/check.js';
+import { tryRowLabel } from '../core/style-pick.js';
+import { buildAuthHeaders } from '../core/requests.js';
 import { listProfiles, saveProfile, applyProfile, deleteProfile, defaultProfileName, textConnection } from '../core/profiles.js';
 import { VALID_ASPECT_RATIOS, VALID_IMAGE_SIZES } from '../core/requests.js';
 import { characterRefs, refNames } from '../core/refs.js';
 import { fetchModelList, updateOutfitInjection, tavernProfiles } from '../engine/wardrobe-run.js';
 import { defaultDescribePrompt, customDescribePrompt } from '../core/describe.js';
 import { injectionDepth } from '../core/wardrobe.js';
-import { fetchServerVibes, naisteraBase } from '../engine/novelai.js';
-import { openEntryPicker, openStyleTextPicker, openVibesPicker, openRefsPicker } from './pickers.js';
+import { fetchServerVibes, naisteraBase, knownServerVibes } from '../engine/novelai.js';
+import { openEntryPicker, openStyleTextPicker, openVibesPicker, openRefsPicker, HOUSE_VIBE_NAMES } from './pickers.js';
 import { openWardrobe, syncWandEntry } from './wardrobe-window.js';
 import { openCharacters } from './characters-window.js';
 import { tr, LANGUAGES, storedLanguage, storeLanguage } from '../core/i18n.js';
@@ -21,6 +25,8 @@ import { tr, LANGUAGES, storedLanguage, storeLanguage } from '../core/i18n.js';
 const OPEN_KEY = 'sable_images_open_v1';
 const openCards = persistedSet(OPEN_KEY, ['picture']);
 const modelCache = new Map();   // connection key → [model ids]
+let lastCheck = null;           // what «Проверить» found: { key, code, text }; it speaks only for the connection it was run on
+let vibesAsked = false;         // the server's vibe list was asked for the «Вайбы» row
 let root = null;
 
 const SAVE_OPT = '__save__', DELETE_OPT = '__delete__', MANUAL_OPT = '__manual__';
@@ -114,24 +120,42 @@ function connectionCard(s, rows) {
     const apiOptions = Object.entries(API_NAMES).map(([value, label]) => ({ value, label: value === 'openai' ? tr(`{0} (банана и др.)`, label) : label }));
     if (!isKnownApiType(s.apiType)) apiOptions.push({ value: s.apiType, label: tr(`{0} (не перенесён)`, s.apiType), disabled: true });
 
+    // What was checked is said exactly: a token, a key with its address, the server plugin. None of them proves a picture will draw.
     const check = async (e) => {
         const btn = e.currentTarget; btn.disabled = true;
+        const key = checkKey(s);
+        let result;
         try {
             if (s.apiType === 'novelai' && naiVia(s) === 'account') {
-                const vibes = await fetchServerVibes();
-                toast(vibes ? 'success' : 'warning', vibes ? tr('Плагин nai-vibe на месте. Токен NovelAI берётся из таверны.') : tr('Плагина nai-vibe нет: картинки пойдут через таверну, без вайбов и раздельных персонажей.'), 6000);
+                const [vibes, r] = await Promise.all([fetchServerVibes(), fetch('/api/novelai/status', { method: 'POST', headers: headers(), body: '{}' }).catch(() => null)]);
+                const verdict = naiTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
+                result = { ...verdict, text: verdict.text };
+                toast(verdict.code === 'ok' ? (vibes ? 'success' : 'warning') : 'error', `${verdict.text} ${pluginLine(Boolean(vibes))}`, 8000);
             } else if (s.apiType === 'novelai' && naiVia(s) === 'naistera') {
-                const r = await fetch(`${naisteraBase(s)}/api/models`);
-                toast(r.ok ? 'success' : 'error', r.ok ? tr('Naistera отвечает. Токен проверится на первой картинке.') : tr(`Naistera ответила {0}`, r.status), 5000);
+                if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
+                const r = await fetch(`${naisteraBase(s)}/api/models`, { headers: buildAuthHeaders(s.apiKey, { Accept: 'application/json' }) }).catch(() => null);
+                result = naisteraTokenVerdict(r ? r.status : 0, r?.ok ? await r.json().catch(() => null) : null);
+                toast(result.code === 'ok' ? 'success' : 'error', result.text, 6000);
             } else {
                 if (!keyUsable(s)) throw new Error(KEY_MISMATCH_TEXT);
                 const list = await fetchModelList({ endpoint: s.endpoint, apiKey: s.apiKey });
                 modelCache.set(connKey(textConnection(s, '') || { endpoint: s.endpoint, apiKey: s.apiKey, format: 'openai' }), list);
-                toast('success', tr(`Отвечает. Моделей в списке: {0}`, list.length), 4000);
+                result = { code: 'ok', text: tr(`Адрес отвечает и принимает ключ. Моделей в списке: {0}.`, list.length) };
+                toast('success', result.text, 4000);
             }
-        } catch (err) { toast('error', tr(`Не отвечает: {0}`, err.message), 6000); }
+        } catch (err) {
+            result = { code: 'unreachable', text: tr(`Не отвечает: {0}`, err.message) };
+            toast('error', result.text, 6000);
+        }
+        lastCheck = { key, ...result };
         btn.disabled = false;
         renderSettings();
+    };
+    const step = nextStep(s, { check: lastCheck?.key === checkKey(s) ? lastCheck : null, drew: s.drewOnce === true });
+    const copyStarter = async () => {
+        const text = starterInstruction(s.apiType);
+        if (await copyText(text)) toast('success', tr('Пример скопирован: вставьте его в свой пресет чата.'), 4000);
+        else await askText(tr('Скопируйте этот текст и вставьте в свой пресет чата:'), text, { rows: 8 });
     };
 
     const drawConn = (s.apiType === 'gemini' || s.apiType === 'openai') && keyOk ? { endpoint: String(s.endpoint || '').trim(), apiKey: String(s.apiKey || '').trim(), format: s.apiType } : null;
@@ -162,6 +186,8 @@ function connectionCard(s, rows) {
         rows.tokenHint ? h('p', { class: 'sbi-hint' }, tr('Адрес и ключ не нужны: токен берётся из таверны.')) : null,
         !isKnownApiType(s.apiType) ? h('p', { class: 'sbi-hint warn' }, tr('Этот способ рисования сюда пока не перенесён. Выберите другой.')) : null,
         h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: check }, tr('Проверить')),
+        step ? h('p', { class: `sbi-hint sbi-step${step.tone === 'warn' ? ' warn' : ''}` }, step.text) : null,
+        step?.starter ? h('button', { type: 'button', class: 'menu_button sbi-btn full', onclick: copyStarter }, tr('Скопировать пример инструкции')) : null,
     ];
     return card('conn', tr('Подключение'), connectionSummary(s), body, openCards);
 }
@@ -188,25 +214,25 @@ function pictureCard(s, rows) {
             select([{ value: 'auto', label: tr('Из промпта') }, ...VALID_ASPECT_RATIOS.map(r => ({ value: r, label: r }))], s.aspectRatio || 'auto', (v) => set('aspectRatio', v), { 'aria-label': tr('Пропорции') }),
             select(VALID_IMAGE_SIZES.map(v => ({ value: v, label: v })), s.imageSize || '1K', (v) => set('imageSize', v), { 'aria-label': tr('Разрешение') }))));
     }
-    const pick = (label, value, onclick) => h('div', { class: 'sbi-row pick' }, h('span', { class: 'sbi-k' }, label), h('span', { class: 'sbi-val', title: value }, value),
+    const pick = (label, value, onclick, wrap = false) => h('div', { class: 'sbi-row pick' }, h('span', { class: 'sbi-k' }, label), h('span', { class: `sbi-val${wrap ? ' wrap' : ''}`, title: value }, value),
         h('button', { type: 'button', class: 'menu_button sbi-btn', onclick }, tr('Выбрать')));
     if (s.apiType === 'novelai') {
-        body.push(pick(tr('Стиль'), nl.naiStyleLabel(s, model), () => openEntryPicker('styles', renderSettings)));
+        body.push(pick(tr('Стиль'), tryRowLabel(s, model) || nl.naiStyleLabel(s, model), () => openEntryPicker('styles', renderSettings)));
     } else {
         body.push(pick(tr('Стиль'), s.slayStyleName || (s.slayStyle ? s.slayStyle.slice(0, 40) : tr('как написано в блоке')), () => openStyleTextPicker(renderSettings)));
     }
     if (rows.negative) {
         const neg = nl.activeNaiNegativeEntry(s, model);
-        body.push(pick(tr('Негатив'), neg?.name || (s.naiActiveNegative === '' ? tr('без негатива') : tr('Домашний негатив')), () => openEntryPicker('negatives', renderSettings)));
+        // A style being tried on can bring its own negative: the row says so, or the person's own choice would seem to do nothing.
+        body.push(pick(tr('Негатив'), neg?.tryOn ? tr('из примеряемого стиля') : neg?.name || (s.naiActiveNegative === '' ? tr('без негатива') : tr('Домашний негатив')), () => openEntryPicker('negatives', renderSettings)));
     }
     if (rows.vibes) {
-        const on = (s.novelaiVibes || []).filter(v => v.enabled);
-        body.push(pick(tr('Вайбы'), on.length ? on.map(v => `${v.name} ${v.strength}`).join(', ') : tr('нет'), () => openVibesPicker(renderSettings)));
+        // With nothing ticked the built-in vibe may still go: the row can only say so once the server's list is known.
+        if (knownServerVibes() === null && !vibesAsked) { vibesAsked = true; fetchServerVibes().then(() => renderSettings()); }
+        body.push(pick(tr('Вайбы'), vibesLabel({ vibes: s.novelaiVibes, off: s.novelaiVibesOff === true, serverNames: knownServerVibes(), house: HOUSE_VIBE_NAMES }), () => openVibesPicker(renderSettings)));
     }
     if (rows.refs) {
-        const n = nl.activeNaiPreciseRefs(s).length;
-        const portraits = s.novelaiPortraitRefs ? tr(' + портреты') : '';
-        body.push(pick(tr('Референсы'), tr(`{0}{1} · {2} Anlas за штуку`, n ? tr(`{0} шт.`, n) : tr('нет'), portraits, nl.NAI_REF_COST), () => openRefsPicker(renderSettings)));
+        body.push(pick(tr('Референсы'), refsLabel({ count: nl.activeNaiPreciseRefs(s).length, portraits: s.novelaiPortraitRefs === true, paused: rows.refsPaused, cost: nl.NAI_REF_COST }), () => openRefsPicker(renderSettings), rows.refsPaused));
     }
     if (rows.anlas) body.push(switchRow(tr('Разрешить платные картинки (Anlas)'), s.novelaiAllowAnlas === true, (v) => set('novelaiAllowAnlas', v)));
     return card('picture', tr('Картинка'), pictureSummary(s, nl.NAI_SIZE_PRESETS), body, openCards);
@@ -215,25 +241,51 @@ function pictureCard(s, rows) {
 function fineCard(s, rows) {
     const params = nl.normalizeNaiParams(s);
     const field = (label, input) => h('div', {}, h('label', {}, label), input);
-    const four = [];
-    if (!rows.fineLocked) four.push(field(tr('Шаги'), numberInput('novelaiSteps', { min: 1, max: nl.NAI_MAX_STEPS })));
-    four.push(field('CFG', numberInput('novelaiCfgScale', { min: 0, max: 10, step: 0.1 })));
-    if (!rows.fineLocked) four.push(field('Rescale', numberInput('novelaiCfgRescale', { min: 0, max: 1, step: 0.02 })));
-    if (rows.seed) four.push(field(tr('Сид'), numberInput('novelaiSeed', { min: -1 })));
-    const body = [h('div', { class: 'sbi-four' }, four)];
-    if (!rows.fineLocked) body.push(row(tr('Сэмплер'), select(Object.keys(SAMPLER_NAMES).map(v => ({ value: v, label: nl.NAI_SAMPLERS[v] || SAMPLER_NAMES[v] })), s.novelaiSampler, (v) => set('novelaiSampler', v))));
-    if (rows.schedule && !rows.fineLocked) body.push(row(tr('Шум'), select(nl.NAI_NOISE_SCHEDULES.map(v => ({ value: v, label: v })), s.novelaiNoiseSchedule, (v) => set('novelaiNoiseSchedule', v))));
-    body.push(switchRow(tr('Теги качества, как на сайте NovelAI'), s.novelaiQuality !== false, (v) => set('novelaiQuality', v)));
-    if (rows.fineLocked) body.push(h('p', { class: 'sbi-hint' }, tr('Medium Effort сам ставит 14 шагов, Euler A и rescale 0.')));
-    if (rows.anlas) {
-        const [w, hgt] = nl.resolveNaiSize(s, null, '2:3');
-        const cost = nl.naiCost({ width: w, height: hgt, steps: params.steps });
-        if (!cost.free) {
-            body.push(h('p', { class: 'sbi-hint warn' }, s.novelaiAllowAnlas
-                ? tr(`На аккаунте это стоит Anlas: {0}.`, cost.reasons.join(', '))
-                : tr(`Платные картинки не разрешены, поэтому будет ужато до бесплатного ({0}).`, cost.reasons.join(', '))));
+    const body = [];
+    if (rows.fine) {
+        const four = [];
+        if (!rows.fineLocked) four.push(field(tr('Шаги'), numberInput('novelaiSteps', { min: 1, max: nl.NAI_MAX_STEPS })));
+        four.push(field('CFG', numberInput('novelaiCfgScale', { min: 0, max: 10, step: 0.1 })));
+        if (!rows.fineLocked) four.push(field('Rescale', numberInput('novelaiCfgRescale', { min: 0, max: 1, step: 0.02 })));
+        body.push(h('div', { class: 'sbi-four' }, four));
+        // The seed has its own row: −1 means a new one for every picture, and the dice puts −1 back in one tap.
+        if (rows.seed) {
+            body.push(row(tr('Сид'), numberInput('novelaiSeed', { min: -1 }),
+                h('button', { type: 'button', class: 'menu_button sbi-btn icon', title: tr('Случайный сид (−1)'), 'aria-label': tr('Случайный сид (−1)'), onclick: () => set('novelaiSeed', -1) }, h('i', { class: 'fa-solid fa-dice', 'aria-hidden': 'true' }))));
+        }
+        if (!rows.fineLocked) body.push(row(tr('Сэмплер'), select(Object.keys(SAMPLER_NAMES).map(v => ({ value: v, label: nl.NAI_SAMPLERS[v] || SAMPLER_NAMES[v] })), s.novelaiSampler, (v) => set('novelaiSampler', v))));
+        if (rows.schedule && !rows.fineLocked) body.push(row(tr('Шум'), select(nl.NAI_NOISE_SCHEDULES.map(v => ({ value: v, label: v })), s.novelaiNoiseSchedule, (v) => set('novelaiNoiseSchedule', v))));
+        body.push(switchRow(tr('Теги качества, как на сайте NovelAI'), s.novelaiQuality !== false, (v) => set('novelaiQuality', v)));
+        if (rows.fineLocked) body.push(h('p', { class: 'sbi-hint' }, tr('Medium Effort сам ставит 14 шагов, Euler A и rescale 0.')));
+        if (rows.anlas) {
+            const [w, hgt] = nl.resolveNaiSize(s, null, '2:3');
+            const cost = nl.naiCost({ width: w, height: hgt, steps: params.steps });
+            if (!cost.free) {
+                body.push(h('p', { class: 'sbi-hint warn' }, s.novelaiAllowAnlas
+                    ? tr(`На аккаунте это стоит Anlas: {0}.`, cost.reasons.join(', '))
+                    : tr(`Платные картинки не разрешены, поэтому будет ужато до бесплатного ({0}).`, cost.reasons.join(', '))));
+            }
         }
     }
+    // Retries are for every service: how many more times to try after a failed attempt, and the wait before the first one.
+    // Leaving one of these fields does not rebuild the panel: a rebuild would swallow the tap that went to the next field.
+    const settle = (input, value) => {
+        input.value = value;
+        const sum = root?.querySelector('details[data-card="fine"] > summary .sbi-s');
+        if (sum) sum.textContent = fineSummary(s, nl.normalizeNaiParams(s));
+    };
+    const retries = h('input', {
+        class: 'text_pole sbi-in', type: 'number', min: 0, max: 5, step: 1, value: retryCount(s), inputMode: 'numeric',
+        oninput: (e) => { if (e.target.value === '') return; s.maxRetries = retryCount({ maxRetries: e.target.value }); save(); },
+        onchange: (e) => settle(e.target, retryCount(s)),
+    });
+    const pause = h('input', {
+        class: 'text_pole sbi-in', type: 'number', min: 0.5, max: 30, step: 0.5, value: retryDelaySeconds(s), inputMode: 'decimal',
+        oninput: (e) => { const n = parseFloat(e.target.value); if (Number.isFinite(n) && n > 0) { s.retryDelay = Math.round(retryDelaySeconds({ retryDelay: n * 1000 }) * 1000); save(); } },
+        onchange: (e) => settle(e.target, retryDelaySeconds(s)),
+    });
+    body.push(h('div', { class: 'sbi-four' }, field(tr('Повторов при сбое'), retries), field(tr('Пауза, секунд'), pause)),
+        h('p', { class: 'sbi-hint' }, tr('Повтор делается сам, когда сервис занят или оборвалась сеть. 0 = не повторять. Пауза стоит перед первым повтором и удваивается с каждым следующим.')));
     return card('fine', tr('Тонкие настройки'), fineSummary(s, params), body, openCards);
 }
 
@@ -320,7 +372,7 @@ export function renderSettings() {
         switchRow('ExtBlocks', s.externalBlocks === true, (v) => set('externalBlocks', v)));
     root.replaceChildren(...[top,
         slayIsRunning() ? h('p', { class: 'sbi-hint warn' }, tr('SLAY Images тоже включён, поэтому картинки сейчас рисует он. Оставьте включённым что-то одно.')) : null,
-        connectionCard(s, rows), pictureCard(s, rows), rows.fine ? fineCard(s, rows) : null, wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow()].filter(Boolean));
+        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow()].filter(Boolean));
     if (focusIndex >= 0) root.querySelectorAll(FOCUSABLE)[focusIndex]?.focus({ preventScroll: true });
 }
 

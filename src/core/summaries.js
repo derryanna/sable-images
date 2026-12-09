@@ -2,6 +2,7 @@
 
 import { NAI_MODELS, NAI_ROUTES, API_NAMES, naiVia, isNaiMedium } from './routes.js';
 import { tr, getLanguage } from './i18n.js';
+import { retryCount } from './settings.js';
 
 export const SAMPLER_NAMES = Object.freeze({
     k_euler_ancestral: 'Euler A', k_euler: 'Euler', k_dpmpp_2m: 'DPM++ 2M',
@@ -45,6 +46,7 @@ export function pictureSummary(settings, presets = []) {
 
 /** `params` = normalizeNaiParams(settings) from nai-library.js. */
 export function fineSummary(settings, params) {
+    if (settings.apiType === 'openai' || settings.apiType === 'gemini') return tr(`повторов при сбое: {0}`, retryCount(settings));
     if (isNaiMedium(settings.novelaiModel)) return tr(`{0} {1}, закреплено моделью`, params.steps, plural(params.steps, tr('шаг'), tr('шага'), tr('шагов')));
     const seed = Number(params.seed) >= 0 ? tr(`сид {0}`, params.seed) : tr('сид случайный');
     return `${params.steps} ${plural(params.steps, tr('шаг'), tr('шага'), tr('шагов'))} · CFG ${params.scale} · ${SAMPLER_NAMES[params.sampler] || params.sampler} · ${seed}`;
@@ -57,4 +59,23 @@ export function wardrobeSummary(wardrobe, profileName = '') {
 
 export function charactersSummary(names) {
     return names.length ? names.join(', ') : tr('никого');
+}
+
+/**
+ * The «Вайбы» row. Nothing ticked on V4.5 does not mean nothing goes: the built-in vibe is sent when its file is on
+ * the server. `serverNames` = vibe names on the server (null while unknown), `house` = names of the built-in ones.
+ */
+export function vibesLabel({ vibes = [], off = false, serverNames = null, house = [] } = {}) {
+    if (off) return tr('без вайбов');
+    const on = (vibes || []).filter(v => v?.enabled);
+    if (on.length) return on.map(v => `${v.name} ${v.strength}`).join(', ');
+    if (!Array.isArray(serverNames)) return tr('не отмечены');
+    const have = new Set(serverNames.map(n => String(n).toLowerCase()));
+    return house.some(n => have.has(String(n).toLowerCase())) ? tr('автоматически (встроенный)') : tr('нет');
+}
+
+/** The «Референсы» row: how many are on and what one costs, or that they wait for the paid-pictures switch. */
+export function refsLabel({ count = 0, portraits = false, paused = false, cost = 5 } = {}) {
+    if (paused) return tr('на паузе · платные картинки выключены');
+    return tr(`{0}{1} · {2} Anlas за штуку`, count ? tr(`{0} шт.`, count) : tr('нет'), portraits ? tr(' + портреты') : '', cost);
 }

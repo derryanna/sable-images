@@ -1,5 +1,6 @@
 // Opens the look page in English at phone width, unfolds everything, and reports Russian text left on screen,
 // sideways scroll and page errors. Screenshots go to dev/shots/. Usage: node dev/look-en.mjs <path to playwright> [lang]
+// PORT=8799 picks another port when 8791 is taken by a look page that is already running.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -7,7 +8,8 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium } = require(path.resolve(process.argv[2]));
 const lang = process.argv[3] || 'en';
-const server = spawn(process.execPath, ['dev/look-server.mjs'], { stdio: 'ignore' });
+const PORT = process.env.PORT || '8791';
+const server = spawn(process.execPath, ['dev/look-server.mjs'], { stdio: 'ignore', env: { ...process.env, PORT } });
 await new Promise(r => setTimeout(r, 800));
 
 const RU = /[А-Яа-яЁё]/;
@@ -21,7 +23,7 @@ try {
         page.on('pageerror', e => errors.push(e.message));
         page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
         await page.addInitScript((l) => localStorage.setItem('sable_images_lang', l), lang);
-        await page.goto(`http://localhost:8791/dev/look.html${query}`);
+        await page.goto(`http://localhost:${PORT}/dev/look.html${query}`);
         await page.waitForSelector('#sable_images_panel');
         // Unfold the tavern drawer and every card.
         await page.evaluate(() => {

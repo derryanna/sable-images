@@ -244,3 +244,30 @@
 .sbi-usedcap > summary { opacity: .6; cursor: pointer; padding: 3px 0; }
 .sbi-usedcap > div { padding: 1px 0 1px 12px; opacity: .85; }
 .sbi-usedcap > .sbi-used-no { opacity: .6; }
+
+/* ── Release 5: tabs in the style windows, the gallery of pictures, the try-on bar, the next-step line ── */
+.sbi .sbi-tabs { margin-bottom: 2px; }
+/* Kind chips in one line that scrolls sideways: ten kinds would take three lines of a phone screen. */
+.sbi-chips.scroll { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
+.sbi-chips.scroll::-webkit-scrollbar { display: none; }
+.sbi-chips.scroll .sbi-chip { flex: none; }
+.sbi-ggrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sbi-ggrid > .sbi-hint { grid-column: 1 / -1; }
+.sbi .sbi-gcard { display: block; padding: 0; margin: 0; border: 1px solid var(--sbi-line); border-radius: 8px; overflow: hidden; background: var(--sbi-field); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sbi-gcard > img, .sbi-gcard > .sbi-gnopic { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
+.sbi-gcard > .sbi-gnopic { display: grid; place-items: center; font-size: 1.6em; color: var(--sbi-dim); }
+.sbi-gcard > .sbi-nm { display: block; padding: 3px 6px; border-top: 1px solid var(--sbi-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbi-gcard.on { outline: 2px solid var(--sbi-accent); outline-offset: -2px; }
+.sbi-gcard.on > .sbi-nm { color: var(--sbi-accent); font-weight: 600; }
+.sbi-gpic { display: block; max-width: 100%; max-height: 52vh; max-height: 52dvh; margin: 0 auto; border-radius: 8px; }
+.sbi-sent.sbi-words { max-height: 30vh; overflow-y: auto; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+/* The fold with the other model family's styles keeps the browser's own marker, so it reads as something to tap. */
+.sbi-fold { margin-top: 6px; border-top: 1px solid var(--sbi-line); }
+.sbi-fold > summary { padding: 8px 0; cursor: pointer; opacity: .8; }
+/* A row value that is a reason, not a name: it wraps instead of ending in «…». */
+.sbi .sbi-val.wrap { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+/* A bar at the lower edge of a window that stays while something lasts («Trying: X · Stop · Keep»). */
+.sbi-winbar { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 8px; border: 1px solid var(--sbi-accent); border-radius: 8px; background: var(--sbi-field); }
+.sbi-winbar span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.sbi-winbar .sbi-btn { flex: none; }
+.sbi .sbi-step { padding-top: 6px; }

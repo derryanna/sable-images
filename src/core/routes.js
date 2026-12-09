@@ -67,9 +67,11 @@ export function visibleRows(settings = {}) {
         style: true,
         negative: nai && !(via === 'naistera' && isNaiMedium(model)),
         vibes: account && isNai45(model),
-        refs: account && naiTakesRefs(model) && settings.novelaiAllowAnlas === true,
+        // The references row stays where the model takes them; with paid pictures off it reads «на паузе».
+        refs: account && naiTakesRefs(model),
+        refsPaused: account && naiTakesRefs(model) && settings.novelaiAllowAnlas !== true,
         anlas: account,
-        // «Тонкие настройки»
+        // «Тонкие настройки»: the NovelAI knobs; the retry fields are there for every service.
         fine: nai,
         fineLocked: nai && isNaiMedium(model),
         schedule: nai && via !== 'naistera' && isNai45(model),
@@ -201,7 +203,7 @@ export function portraitRouteState(settings = {}, { plugin = null, cost = 5 } = 
         if (via === 'naistera') return { code: 'textonly', text: tr('NovelAI через Naistera рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.') };
         if (!naiTakesRefs(settings.novelaiModel)) return { code: 'model', text: tr('Эта модель NovelAI портреты не берёт. Они уходят на V5 Full и V5 Curated: модель выбирается в «Картинке».') };
         if (plugin === false) return { code: 'plugin', text: tr('На сервере таверны нет плагина nai-vibe: без него NovelAI портреты не берёт.') };
-        if (settings.novelaiAllowAnlas !== true) return { code: 'paid', text: tr(`На NovelAI портрет идёт платным референсом: {0} Anlas за каждый. Чтобы портреты уходили, включите «Разрешить платные картинки (Anlas)» в «Тонких настройках».`, cost) };
+        if (settings.novelaiAllowAnlas !== true) return { code: 'paid', text: tr(`На NovelAI портрет идёт платным референсом: {0} Anlas за каждый. Чтобы портреты уходили, включите «Разрешить платные картинки (Anlas)» в «Картинке».`, cost) };
         if (settings.novelaiPortraitRefs !== true) return { code: 'switch', text: tr('Отправка портретов выключена. Она включается в «Референсах».') };
         return { code: 'ok', text: tr(`Портреты уходят платными референсами NovelAI: {0} Anlas за каждый.`, cost) };
     }

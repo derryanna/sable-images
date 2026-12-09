@@ -42,6 +42,9 @@ export async function fetchServerRefs() {
     } catch { return null; }
 }
 
+/** Vibe names the server answered with in this page load; null while nobody has asked. */
+export const knownServerVibes = () => serverVibeNames;
+
 export async function pluginAvailable() {
     if (pluginState === null) await fetchServerVibes();
     return pluginState === true;
@@ -185,6 +188,7 @@ export async function generateNovelAI(tag, settings = getSettings()) {
         blockModel: settings.novelaiModelFromBlock === true,
         uiVibes,
         serverVibes: viaPlugin ? serverVibeNames : null,
+        noVibes: settings.novelaiVibesOff === true,
     });
     // Medium Effort has no id on a proxy: V5 Full with the panel's own knobs stands in for it.
     const model = via === 'proxy' && nc.isNaiV5Medium(look.model) ? nc.NAI_MODEL_V5 : look.model;
