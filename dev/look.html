@@ -112,7 +112,8 @@ const context = {
         : [{ is_user: false, mes: e2e ? `Hello. ${INSTRUCTION}` : 'Hello.' }],
     chatMetadata: {},
     saveChat: async () => {},
-    setExtensionPrompt() {},
+    // The «now wearing» note for the chat model, as it was last written.
+    setExtensionPrompt(key, text) { window.lastNote = text; },
     POPUP_TYPE: { INPUT: 'input', CONFIRM: 'confirm' }, POPUP_RESULT: { AFFIRMATIVE: 1 },
     callGenericPopup: (title, type, value) => ask(title, value, type === 'input'),
     event_types: { APP_READY: 'app_ready', CHAT_CHANGED: 'chat_changed', GENERATION_STARTED: 'gen', CHARACTER_MESSAGE_RENDERED: 'rendered', MESSAGE_UPDATED: 'upd', MESSAGE_EDITED: 'edit', MESSAGE_SWIPED: 'swipe' },

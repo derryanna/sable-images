@@ -4,6 +4,7 @@ import { ensureSettings, SETTINGS_KEY, EXT_NAME } from '../core/settings.js';
 import { hasSlayData, importFromSlay, moveFlatRefsOnce, slayWardrobeNoteOn, SLAY_IMAGE_KEY, SLAY_WARDROBE_KEY } from '../core/migrate.js';
 import { REFS_BACKUP_KEY, refsBackup, restoreRefs, portraitsKey } from '../core/portraits.js';
 import { imageFolderFor } from '../core/names.js';
+import { peopleFor } from '../core/refs.js';
 
 export const ctx = () => globalThis.SillyTavern.getContext();
 
@@ -75,6 +76,11 @@ export function headers() {
 export function charName() {
     const c = ctx();
     return c.characterId !== undefined && c.characters?.[c.characterId] ? (c.characters[c.characterId].name || '') : '';
+}
+
+/** The extra people of the open character that the wardrobe knows: [{ id, name, names }]. [] without an open character. */
+export function extraPeople() {
+    return peopleFor(getSettings(), charName());
 }
 
 /** Folder for this chat's generated pictures (see imageFolderFor). */

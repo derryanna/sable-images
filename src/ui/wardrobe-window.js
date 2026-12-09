@@ -1,11 +1,12 @@
 // Screen 2: the wardrobe window.
 
 import { h, seg, chip, openWindow, openMenu, select } from './dom.js';
-import { ctx, getSettings, save, toast, askText, confirmBox, charName, userName } from '../st/host.js';
+import { ctx, getSettings, save, toast, askText, confirmBox, charName, userName, extraPeople } from '../st/host.js';
 import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, deleteImage } from '../st/files.js';
 import * as W from '../core/wardrobe.js';
 import { usedTags, tagsOf, tagLine, tagLabel } from '../core/wardrobe-tags.js';
 import { WARDROBE_VIEWS } from '../core/settings.js';
+import { characterRefs, ensurePeopleIds, wardrobePeople, addPerson } from '../core/refs.js';
 import { slayImagePaths } from '../core/migrate.js';
 import { describeProblem, updateOutfitInjection } from '../engine/wardrobe-run.js';
 import { openCharacters } from './characters-window.js';
@@ -17,6 +18,7 @@ import { openDrawWindow } from './draw-window.js';
 import { tr } from '../core/i18n.js';
 
 const WAND_ID = 'sable_images_wand';
+// The figure of the open tab: 'bot', 'user', or an extra person of the open character ('npc:<id>').
 let who = 'bot';
 let category = 'all';
 // What is typed into the search field; emptied each time the window opens.
@@ -26,7 +28,7 @@ let tag = '';
 // The thing added a moment ago: { id, describing }. It gets a line at the top of the window with «Надеть».
 let fresh = null;
 // The outfit of each figure as it was before the last change, for «Отменить». Belongs to one character.
-let undo = { cn: '', bot: null, user: null };
+let undo = { cn: '', by: {} };
 let afterChange = () => {};
 
 const CHIPS = [{ value: 'all', label: tr('Всё') }, ...W.CAT_KEYS.map(k => ({ value: k, label: W.CATEGORIES[k] })), { value: 'fav', label: '★' }];
@@ -42,7 +44,7 @@ function changed() {
 function syncWandBadge() {
     const btn = document.getElementById(WAND_ID);
     if (!btn || !btn.classList.contains('fa-shirt')) return;
-    const n = W.wornCount(getSettings().wardrobe, charName());
+    const n = W.wornCount(getSettings().wardrobe, charName(), extraPeople());
     let badge = btn.querySelector('.sbi-badge');
     if (!n) { badge?.remove(); btn.title = tr('Гардероб'); return; }
     if (!badge) badge = btn.appendChild(h('span', { class: 'sbi-badge', 'aria-hidden': 'true' }));
@@ -52,11 +54,31 @@ function syncWandBadge() {
 
 function rememberUndo(snap) {
     if (!snap || !W.outfitChanged(getSettings().wardrobe, snap)) return;
-    if (undo.cn !== snap.charName) undo = { cn: snap.charName, bot: null, user: null };
-    undo[snap.who] = snap;
+    if (undo.cn !== snap.charName) undo = { cn: snap.charName, by: {} };
+    undo.by[snap.who] = snap;
 }
 
-const undoFor = (cn, fig) => (cn && undo.cn === cn ? undo[fig] : null);
+const undoFor = (cn, fig) => (cn && undo.cn === cn ? undo.by[fig] || null : null);
+
+/** The name a figure goes by on its tab and on the «wear» button. */
+function figureName(fig, cn) {
+    if (fig === 'bot') return cn || tr('Персонаж');
+    if (fig === 'user') return userName() || tr('Я');
+    return extraPeople().find(p => W.npcWho(p.id) === fig)?.name || tr('Персонаж');
+}
+
+/** «＋» at the end of the tabs: a name, and the person is there, as a row in portraits without a picture. */
+async function addPersonTab(api) {
+    const cn = charName();
+    if (!cn) { toast('warning', tr('Сначала откройте чат с персонажем')); return; }
+    const name = await askText(tr('Кого добавить? Имя, как в чате. Одежда уйдёт в картинку, когда это имя есть в её описании. Несколько имён пишутся через запятую.'), '');
+    if (name === null) return;
+    const person = addPerson(characterRefs(getSettings(), cn), name);
+    if (!person) { toast('warning', tr('Имя пустое: никто не добавлен.')); return; }
+    who = W.npcWho(person.id);
+    category = 'all';
+    changed(); api.rerender();
+}
 
 /** Wear an item on a figure, or take it off when it is on: the tap on a picture and the «Надеть» of a new thing. */
 async function wearItem(item, fig, api) {
@@ -219,12 +241,12 @@ function itemMenu(item, api) {
                 const cat = await askCategory(item.category || 'full');
                 if (!cat || cat === item.category) return;
                 // Take it off everyone first: the slot it sits in belongs to the old section.
-                for (const co of Object.values(w.activeOutfits || {})) for (const fig of W.WHO) for (const k of W.CAT_KEYS) if (co?.[fig]?.[k] === item.id) co[fig][k] = null;
+                W.takeOffEveryone(w, item.id);
                 item.category = cat; done();
             },
         },
         {
-            label: tr(`Чья: {0}`, W.ownerLabel(item, { userName: userName() })), onclick: async () => {
+            label: tr(`Чья: {0}`, W.ownerLabel(item, { userName: userName(), people: extraPeople() })), onclick: async () => {
                 const owner = await askOwner(item);
                 if (owner === null || owner === W.ownerOf(item)) return;
                 W.setOwner(w, item.id, owner); done();
@@ -262,9 +284,9 @@ function freshBox(w, cn, api) {
     const state = fresh;
     // A thing of one figure is put on that figure; a shared one on the figure of the open tab. The button says who.
     const fig = W.wearerFor(item, who);
-    const figName = fig === 'bot' ? (cn || tr('Персонаж')) : (userName() || tr('Я'));
+    const figName = figureName(fig, cn);
     const described = !!String(item.description || '').trim();
-    const whose = tr(`чья: {0}`, W.ownerLabel(item, { userName: userName() }));
+    const whose = tr(`чья: {0}`, W.ownerLabel(item, { userName: userName(), people: extraPeople() }));
     const textState = state.describing ? tr('описание пишется…') : described ? tr('описание есть') : tr('описания нет');
     const src = W.itemSrc(item);
     const button = (label, onclick, attrs = {}) => h('button', { type: 'button', class: 'menu_button sbi-btn', onclick, ...attrs }, label);
@@ -292,9 +314,21 @@ function freshBox(w, cn, api) {
 function build(body, api) {
     const s = getSettings(), w = s.wardrobe;
     const cn = charName();
+    // The extra people of this character are tabs next to the two main ones. A row from before this gets its lasting id here.
+    const refs = cn ? characterRefs(s, cn) : null;
+    if (refs && ensurePeopleIds(refs)) save();
+    const people = wardrobePeople(refs);
+    // A tab of someone who is not in this chat (another character was opened, or the row was deleted) falls back to the first one.
+    if (!W.WHO.includes(who) && !people.some(p => W.npcWho(p.id) === who)) who = 'bot';
     body.append(freshBox(w, cn, api) || '');
-    const names = [{ value: 'bot', label: cn || tr('Персонаж') }, { value: 'user', label: userName() || tr('Я') }];
-    body.append(seg(names, who, (v) => { who = v; api.rerender(); }));
+    const names = [{ value: 'bot', label: cn || tr('Персонаж') }, { value: 'user', label: userName() || tr('Я') }, ...people.map(p => ({ value: W.npcWho(p.id), label: p.name }))];
+    const tabs = seg(names, who, (v) => { who = v; api.rerender(); }, { class: 'sbi-seg sbi-people', 'aria-label': tr('Чей гардероб') });
+    if (cn) tabs.append(h('button', { type: 'button', class: 'menu_button sbi-addtab', title: tr('Добавить ещё кого-то'), 'aria-label': tr('Добавить ещё кого-то'), onclick: () => addPersonTab(api) }, '＋'));
+    body.append(tabs);
+    // With many people the row scrolls sideways: the open tab is brought into view.
+    if (people.length) requestAnimationFrame(() => { const on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2); });
+    const extra = people.find(p => W.npcWho(p.id) === who);
+    if (extra) body.append(h('p', { class: 'sbi-hint sbi-tabhint' }, tr(`Одежда уйдёт в картинку, когда имя «{0}» есть в её описании целиком. Имена и портрет: кнопка «Портреты» вверху.`, extra.name)));
 
     const worn = W.wornItems(w, cn, who);
     const snap = undoFor(cn, who);
@@ -302,7 +336,7 @@ function build(body, api) {
         worn.length ? worn.map(o => h('span', { class: 'sbi-tag' }, o.name)) : h('span', {}, cn ? tr('ничего') : tr('откройте чат с персонажем')),
         // One step back: the outfit of this figure as it was before the last change, a full outfit and separates alike.
         snap ? h('button', { type: 'button', class: 'menu_button sbi-btn sbi-undo', title: tr('Вернуть наряд, каким он был до последней перемены'),
-            onclick: () => { W.restoreSnapshot(w, snap); undo[snap.who] = null; changed(); api.rerender(); } }, tr('Отменить')) : null));
+            onclick: () => { W.restoreSnapshot(w, snap); delete undo.by[snap.who]; changed(); api.rerender(); } }, tr('Отменить')) : null));
     // What a full outfit pushed off (or separates pushed a full outfit off) comes back with one tap; the button names it.
     const back = cn ? W.asideItems(w, cn, who) : null;
     if (back) {

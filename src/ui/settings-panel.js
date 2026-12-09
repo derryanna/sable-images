@@ -305,6 +305,7 @@ function wardrobeCard(s) {
         h('button', { type: 'button', class: 'menu_button sbi-btn full', style: { margin: '6px 0 4px' }, onclick: () => openWardrobe() }, tr('Открыть гардероб')),
         row(tr('Слать за героя'), seg(SEND_OPTIONS, w.sendBot, (v) => setW('sendBot', v))),
         row(tr('Слать за меня'), seg(SEND_OPTIONS, w.sendUser, (v) => setW('sendUser', v))),
+        h('p', { class: 'sbi-hint' }, tr('Остальные персонажи (их вкладки в гардеробе) идут как герой.')),
         row(tr('Описания через'), select(options, w.describeProfileId, (v) => setW('describeProfileId', v), { 'aria-label': tr('Профиль подключения для описаний одежды') })),
         h('p', { class: 'sbi-hint' }, profiles.length
             ? tr('Одежду по картинке описывает модель этого профиля подключения таверны. Не выбран: вещи добавляются без описания.')

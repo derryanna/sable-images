@@ -12,6 +12,8 @@ import { saveLook, applyLook, undoLook } from '../core/looks.js';
 import { portraitRouteState } from '../core/routes.js';
 import { NAI_REF_COST } from '../../nai-library.js';
 import { pluginAvailable } from '../engine/novelai.js';
+import { updateOutfitInjection } from '../engine/wardrobe-run.js';
+import { forgetPerson } from '../core/wardrobe.js';
 import { refSrc, savePortrait, portraitDataUrl } from './portrait-files.js';
 import { openLooks, personTitle } from './looks-window.js';
 import { openRefsPicker } from './pickers.js';
@@ -192,7 +194,8 @@ function personRow({ who, slot, ref, fallback = '', onRemove, api, body }) {
                     ref.name = e.target.value; if (ref.name.trim()) delete ref.fresh; save();
                     if (nameless) nameless.hidden = hasUsableName(ref.name.trim() || fallback);
                 },
-                onchange: () => afterChange(),
+                // An extra person's name is also the name in the «now wearing» note for the chat model.
+                onchange: () => { if (slot === 'npc') updateOutfitInjection(); afterChange(); },
             }),
             nameless),
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': tr(`Ещё: {0}`, who), onclick: (e) => openMenu(e.currentTarget, menu) }, '⋯'));
@@ -223,7 +226,13 @@ function build(body, api) {
         personRow({ who: tr('Я'), slot: 'user', ref: refs.userRef, fallback: userName(), api, body }));
     listedNpcs(refs).forEach(({ npc, index }, n) => list.append(personRow({
         who: tr(`Ещё персонаж {0}`, n + 1), slot: 'npc', ref: npc, api, body,
-        onRemove: () => { removeNpc(refs, index); save(); afterChange(); api.rerender(); },
+        onRemove: () => {
+            const gone = removeNpc(refs, index);
+            // Their clothes stay in the wardrobe as shared things; what they wore is forgotten with the row.
+            const freed = gone?.id ? forgetPerson(s.wardrobe, cn, gone.id) : 0;
+            if (freed) toast('info', tr(`Вещи этого персонажа остались в гардеробе как общие: {0}`, freed), 5000);
+            save(); updateOutfitInjection(); afterChange(); api.rerender();
+        },
     })));
     body.append(list, h('button', {
         type: 'button', class: 'menu_button sbi-btn full', onclick: () => {
@@ -246,7 +255,7 @@ export function openCharacters(onchange = null) {
             // Rows that lost both name and picture are dropped when the window closes.
             const refs = characterRefs(getSettings(), charName());
             refs.npcReferences = refs.npcReferences.filter(n => !(n?.fresh && !String(n.name || '').trim() && !hasPicture(n)));
-            save(); afterChange();
+            save(); updateOutfitInjection(); afterChange();
         },
     });
 }

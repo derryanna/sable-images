@@ -2,7 +2,7 @@
 // Nothing is saved here: the window hands back the picked try, the caller puts it where it belongs.
 
 import { h, chip, openWindow } from './dom.js';
-import { getSettings, save, toast, charName, userName, log } from '../st/host.js';
+import { getSettings, save, toast, charName, userName, extraPeople, log } from '../st/host.js';
 import * as W from '../core/wardrobe.js';
 import { jobSettings } from '../core/profiles.js';
 import { connectionProblem, bindLegacyKey } from '../core/routes.js';
@@ -142,7 +142,7 @@ export function openDrawWindow({ kind, category = 'full', owner = '', card = nul
                         h('p', { class: 'sbi-hint' }, tr('Что это?')),
                         h('div', { class: 'sbi-chips' }, W.CAT_KEYS.map(k => chip(W.CATEGORIES[k], k === cat, () => { cat = k; win.rerender(); }))),
                         h('p', { class: 'sbi-hint' }, tr('Чья?')),
-                        h('div', { class: 'sbi-chips' }, W.ownerChoices({ owner: whose }, { charName: charName(), userName: userName() }).map(c => chip(c.label, c.on, () => { whose = c.value; win.rerender(); }))),
+                        h('div', { class: 'sbi-chips' }, W.ownerChoices({ owner: whose }, { charName: charName(), userName: userName(), people: extraPeople() }).map(c => chip(c.label, c.on, () => { whose = c.value; win.rerender(); }))),
                         h('p', { class: 'sbi-hint' }, tr('Название:')),
                         name,
                     ]),

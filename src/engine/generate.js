@@ -8,7 +8,7 @@ import { previousPicturePath } from '../core/message.js';
 import { jobSettings } from '../core/profiles.js';
 import { decodeNumericEntities } from '../core/names.js';
 import { failure } from '../core/failures.js';
-import { buildDescription, outfitPromptPrefix, fullItem, partItems, collageGrid } from '../core/wardrobe.js';
+import { buildDescription, outfitPromptPrefix, npcWho, fullItem, partItems, collageGrid } from '../core/wardrobe.js';
 import {
     buildOpenAIChatRequest, buildOpenAIImagesRequest, buildGeminiRequest, buildAuthHeaders,
     extractImageFromChatResponse, extractGeminiImage, isDirectImagesApiModel, imagesApiTakesRefs, isRetryableError, base64ImageMime,
@@ -172,11 +172,15 @@ export async function generateForTag(tag, { onStatus = null, messageId = null } 
     const refsSlots = characterRefs(settings, cn);
     const planned = planReferences({ settings, refs: refsSlots, prompt, charName: cn, userName: userName() });
 
-    // Outfit descriptions go in front of the prompt for the figures named in it.
+    // Outfit descriptions go in front of the prompt for the figures named in it. On NovelAI the clothes of an
+    // extra person are written into that person's own character prompt instead (generateNovelAI does it: a block
+    // names its people in its character parts, which this prompt does not hold).
+    const nai = settings.apiType === 'novelai';
     const prefix = outfitPromptPrefix({
         botDesc: planned.textBot ? buildDescription(settings.wardrobe, cn, 'bot') : '',
         userDesc: planned.textUser ? buildDescription(settings.wardrobe, cn, 'user') : '',
         charInPrompt: planned.charInPrompt, userInPrompt: planned.userInPrompt,
+        people: nai ? [] : planned.textPeople.map(p => ({ name: p.name, desc: buildDescription(settings.wardrobe, cn, npcWho(p.id)) })),
     });
     if (prefix) prompt = `${prefix}\n${prompt}`;
 
@@ -191,7 +195,7 @@ export async function generateForTag(tag, { onStatus = null, messageId = null } 
         const previous = await previousPictureRef(messageId).catch(() => null);
         if (previous) refs.push(previous);
     }
-    log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}; refs loaded=${refs.length}/${planned.max}`);
+    log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}, extra people dressed=${planned.textPeople.length}; refs loaded=${refs.length}/${planned.max}`);
 
     return await withRetries(settings, onStatus, async () => {
         if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings);

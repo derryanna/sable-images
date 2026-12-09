@@ -284,3 +284,10 @@
 .sbi-draw-try img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .sbi-wrow.add { flex-wrap: nowrap; }
 .sbi-draw-pic[hidden], .sbi-draw-tries[hidden], .sbi .sbi-winhead [hidden] { display: none; }
+
+/* The wardrobe's tabs: the two main figures, then the extra people of this character, then «＋». Many people scroll sideways. */
+.sbi .sbi-seg.sbi-people { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.sbi .sbi-seg.sbi-people::-webkit-scrollbar { display: none; }
+.sbi .sbi-seg.sbi-people .menu_button { flex: 1 0 auto; max-width: 46%; padding-inline: 10px; }
+.sbi .sbi-seg.sbi-people .sbi-addtab { flex: 0 0 var(--sbi-h); max-width: none; padding-inline: 0; opacity: 1; }
+.sbi .sbi-tabhint { margin: 4px 0 6px; }

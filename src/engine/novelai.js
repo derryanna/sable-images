@@ -5,9 +5,9 @@ import * as nc from '../../nai-comics.js';
 import * as nl from '../../nai-library.js';
 import { getSettings, save, headers, toast, log, charName, userName } from '../st/host.js';
 import { robustFetch, timedFetch, loadImage, refBase64, urlToDataUrl } from '../st/files.js';
-import { normalizeApiEndpoint, buildAuthHeaders, extractImageFromChatResponse, withOutfitPrefix } from '../core/requests.js';
+import { normalizeApiEndpoint, buildAuthHeaders, extractImageFromChatResponse, withOutfitPrefix, dressCharacters } from '../core/requests.js';
 import { naiVia, naisteraBaseFrom, naiRefsBlockedReason, naisteraAutoSize, NAISTERA_BASE } from '../core/routes.js';
-import { characterRefs, naiPortraitSources, keepOnServer, portraitRows, portraitReport } from '../core/refs.js';
+import { characterRefs, naiPortraitSources, keepOnServer, portraitRows, portraitReport, peopleOutfitTags } from '../core/refs.js';
 import { fullItem } from '../core/wardrobe.js';
 import { tr } from '../core/i18n.js';
 import { failure } from '../core/failures.js';
@@ -176,9 +176,11 @@ async function failText(response, label) {
 export async function generateNovelAI(tag, settings = getSettings()) {
     // A legacy [IMG:GEN:…] instruction (also one already stored as a picture tag) gets the outfit text the other routes put in front of the prompt.
     const source = tag.instruction && (tag.isNewFormat === false || tag.fromLegacy === true) ? withOutfitPrefix(tag.instruction, tag.outfitPrefix) : tag.instruction;
-    const instr = nc.parseNaiInstruction(source || { prompt: tag.prompt });
     // A picture that stands alone (a thing or a face drawn from words): nothing of the scene and nothing paid goes with it.
     const alone = tag.standalone === true;
+    const parsed = nc.parseNaiInstruction(source || { prompt: tag.prompt });
+    // The clothes of the extra people named in the picture go into each one's own character prompt.
+    const instr = alone ? parsed : dressCharacters(parsed, peopleOutfitTags({ settings, refs: characterRefs(settings, charName()), hay: naiHay(tag.prompt, parsed), charName: charName() }));
     nl.ensureNaiLibrary(settings);
     const via = naiVia(settings);
     const viaPlugin = via === 'account' && await pluginAvailable();

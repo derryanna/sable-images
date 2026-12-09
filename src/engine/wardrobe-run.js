@@ -1,6 +1,6 @@
 // Wardrobe side effects: the note for the chat model, outfit descriptions, model lists.
 
-import { ctx, getSettings, charName, slayWardrobeIsActive, log, toast } from '../st/host.js';
+import { ctx, getSettings, charName, extraPeople, slayWardrobeIsActive, log, toast } from '../st/host.js';
 import { outfitInjection, injectionDepth } from '../core/wardrobe.js';
 import { buildDescribeMessages, describeAnswerText, parseDescribeAnswer, customDescribePrompt } from '../core/describe.js';
 import { buildAuthHeaders, normalizeApiEndpoint, sortModelIds } from '../core/requests.js';
@@ -17,7 +17,7 @@ export function updateOutfitInjection() {
         // With SLAY's wardrobe on and something worn there, it writes this note itself (even with its pictures off):
         // two notes would contradict each other. An empty SLAY wardrobe writes nothing, so ours stays.
         const w = getSettings().wardrobe;
-        const text = slayWardrobeIsActive(charName()) ? '' : outfitInjection(w, charName());
+        const text = slayWardrobeIsActive(charName()) ? '' : outfitInjection(w, charName(), extraPeople());
         c.setExtensionPrompt(PROMPT_KEY, text, 1, injectionDepth(w));
     } catch (e) { log('WARN', `outfit note not updated: ${e.message}`); }
 }

@@ -2,7 +2,7 @@
 // The window that lists the items is ./wardrobe-window.js.
 
 import { h, chip, openWindow } from './dom.js';
-import { ctx, getSettings, toast, confirmBox, charName, userName } from '../st/host.js';
+import { ctx, getSettings, toast, confirmBox, charName, userName, extraPeople } from '../st/host.js';
 import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, deleteImage, refBase64 } from '../st/files.js';
 import * as W from '../core/wardrobe.js';
 import { allTags } from '../core/wardrobe-tags.js';
@@ -58,7 +58,7 @@ export function askNewItem({ category, owner, dataUrl, fileStem = '', card = nul
                     h('p', { class: 'sbi-hint' }, tr('Что это?')),
                     h('div', { class: 'sbi-chips' }, W.CAT_KEYS.map(k => chip(W.CATEGORIES[k], k === cat, () => { cat = k; api.rerender(); }))),
                     h('p', { class: 'sbi-hint' }, tr('Чья?')),
-                    h('div', { class: 'sbi-chips' }, W.ownerChoices({ owner: whose }, { charName: charName(), userName: userName() }).map(c => chip(c.label, c.on, () => { whose = c.value; api.rerender(); }))),
+                    h('div', { class: 'sbi-chips' }, W.ownerChoices({ owner: whose }, { charName: charName(), userName: userName(), people: extraPeople() }).map(c => chip(c.label, c.on, () => { whose = c.value; api.rerender(); }))),
                     h('p', { class: 'sbi-hint' }, tr('Теги, если нужны (только для вас):')),
                     tags,
                     h('div', { class: 'sbi-actions' }, h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { done = true; api.close(); } }, tr('Сохранить'))));
@@ -75,7 +75,7 @@ export function askOwner(item) {
         openWindow({
             id: 'sable_images_ask', title: tr('Чья вещь?'),
             build: (body, api) => {
-                body.append(h('div', { class: 'sbi-chips' }, W.ownerChoices(item, { charName: charName(), userName: userName() }).map(c => chip(c.label, c.on, () => { picked = c.value; api.close(); }))),
+                body.append(h('div', { class: 'sbi-chips' }, W.ownerChoices(item, { charName: charName(), userName: userName(), people: extraPeople() }).map(c => chip(c.label, c.on, () => { picked = c.value; api.close(); }))),
                     h('p', { class: 'sbi-hint' }, tr('Общая вещь видна у всех. Своя видна только на вкладке хозяина.')));
             },
             onclose: () => resolve(picked),

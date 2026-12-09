@@ -2,6 +2,7 @@
 
 import { maxGenerationRefs } from './routes.js';
 import { tr } from './i18n.js';
+import { nameIsInPrompt } from './names.js';
 
 export const VALID_ASPECT_RATIOS = Object.freeze(['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9']);
 export const VALID_IMAGE_SIZES = Object.freeze(['1K', '2K', '4K']);
@@ -90,6 +91,28 @@ export function withOutfitPrefix(instruction, prefix) {
     return out;
 }
 
+/**
+ * NovelAI: the clothes of the extra people named in a picture go into that person's own character prompt, so one
+ * person's cloak does not end up on another. `instr` = a parsed instruction, `people` = [{ names, tags }].
+ * A person is found by a character's name, or by its prompt when the block gave no name. A picture without any
+ * character parts takes the clothes into its base prompt; a person with no part of their own among others gets nothing.
+ * Returns a copy; text already there is not written twice.
+ */
+export function dressCharacters(instr, people = []) {
+    const list = (people || []).map(p => ({ names: p?.names, tags: String(p?.tags || '').replace(/[\u0400-\u04FF]+/g, '').replace(/\s+/g, ' ').trim() })).filter(p => p.names && p.tags);
+    if (!instr || !list.length) return instr;
+    const add = (text, tags) => (String(text || '').toLowerCase().includes(tags.toLowerCase()) ? text : [String(text || '').trim().replace(/,+$/, ''), tags].filter(Boolean).join(', '));
+    const characters = (instr.characters || []).map(c => ({ ...c }));
+    let base = instr.base;
+    for (const p of list) {
+        if (!characters.length) { base = add(base, p.tags); continue; }
+        const own = characters.find(c => c.name && nameIsInPrompt(p.names, String(c.name).toLowerCase()))
+            || characters.find(c => !c.name && nameIsInPrompt(p.names, String(c.prompt || '').toLowerCase()));
+        if (own) own.prompt = add(own.prompt, p.tags);
+    }
+    return { ...instr, base, characters };
+}
+
 /** The ratio a request uses: the panel's, or with 'auto' the one the block asked for. */
 export function resolveRatio(settings, blockRatio) {
     const r = !settings.aspectRatio || settings.aspectRatio === 'auto' ? (blockRatio || '1:1') : settings.aspectRatio;
@@ -102,7 +125,7 @@ export function refInstructions(labels = [], names = []) {
     labels.forEach((label, i) => {
         const n = i + 1, name = names[i] || '';
         if (label === 'char_face' || label === 'user_face') out.push(`Image ${n} is ${name}'s FACE — preserve this face exactly.`);
-        else if (label === 'char_outfit' || label === 'user_outfit') out.push(`Image ${n} shows ${name}'s OUTFIT — preserve this clothing exactly.`);
+        else if (label === 'char_outfit' || label === 'user_outfit' || label === 'npc_outfit') out.push(`Image ${n} shows ${name}'s OUTFIT — preserve this clothing exactly.`);
         else if (label === 'npc_matched') out.push(`Image ${n} is ${name} — preserve this appearance exactly.`);
         else if (label === 'context') out.push(`Image ${n} is style/mood context.`);
         else if (label === 'previous') out.push(`Image ${n} is the previous picture of this story. Keep the place, the light and the look of the people consistent with it, but draw the new scene below: a new moment, not a copy of that picture.`);

@@ -681,4 +681,12 @@ export const EN = Object.freeze({
     'С каждым запросом уходит ещё одна картинка: ближайшая нарисованная раньше в этом чате, если портреты и одежда оставили место. Новая сцена может выйти похожей на прошлую.': 'One more picture goes with every request: the nearest one drawn earlier in this chat, when portraits and clothes left room. The new scene may come out looking like the last one.',
     '✎ Нарисовать': '✎ Draw',
     'Нарисовать вещь по словам': 'Draw a thing from words',
+    'персонаж другого чата': 'someone of another chat',
+    'Вещи этого персонажа остались в гардеробе как общие: {0}': "This person's things stay in the wardrobe as shared ones: {0}",
+    'Остальные персонажи (их вкладки в гардеробе) идут как герой.': 'Other people (their tabs in the wardrobe) go the same way as the character.',
+    'Кого добавить? Имя, как в чате. Одежда уйдёт в картинку, когда это имя есть в её описании. Несколько имён пишутся через запятую.': 'Who to add? The name as it is written in the chat. The clothes go into a picture when this name is in its description. Several names are separated by commas.',
+    'Имя пустое: никто не добавлен.': 'The name is empty: nobody was added.',
+    'Чей гардероб': 'Whose wardrobe',
+    'Добавить ещё кого-то': 'Add someone else',
+    'Одежда уйдёт в картинку, когда имя «{0}» есть в её описании целиком. Имена и портрет: кнопка «Портреты» вверху.': 'The clothes go into a picture when the whole name "{0}" is in its description. Names and portrait: the "Portraits" button at the top.',
 });

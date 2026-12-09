@@ -3,6 +3,7 @@
 import { nameIsInPrompt, matchNpcReferences, hasPicture, firstName } from './names.js';
 import { maxGenerationRefs } from './routes.js';
 import { sendFlags } from './migrate.js';
+import { uid, npcWho, outfitTagLine } from './wardrobe.js';
 
 const emptyRef = () => ({ name: '', imageBase64: '', imagePath: '' });
 
@@ -29,9 +30,60 @@ export function listedNpcs(refs) {
 }
 
 export function addNpc(refs) {
-    const npc = { ...emptyRef(), fresh: true };
+    const npc = { ...emptyRef(), fresh: true, id: uid() };
     refs.npcReferences.push(npc);
     return refs.npcReferences.length - 1;
+}
+
+// ── extra people as wearers ──
+// A row of an extra person carries an `id` that never changes: the wardrobe hangs clothes on it, so the
+// typed names can change freely. Rows from before this (and SLAY's) get theirs the first time the wardrobe opens.
+
+/** Give every named row an id of its own; a copied row that repeats an id gets a new one. Returns true when anything changed. */
+export function ensurePeopleIds(refs) {
+    const seen = new Set();
+    let changed = false;
+    for (const npc of refs?.npcReferences || []) {
+        if (!npc || typeof npc !== 'object' || !firstName(npc.name)) continue;
+        if (!npc.id || seen.has(npc.id)) { npc.id = uid(); changed = true; }
+        seen.add(npc.id);
+    }
+    return changed;
+}
+
+/** The extra people the wardrobe knows: rows with a name and an id. [{ id, name (the first one), names (the whole field), npc }] */
+export function wardrobePeople(refs) {
+    const out = [];
+    for (const npc of refs?.npcReferences || []) {
+        const name = firstName(npc?.name);
+        if (name && npc.id && !out.some(p => p.id === npc.id)) out.push({ id: npc.id, name, names: String(npc.name).trim(), npc });
+    }
+    return out;
+}
+
+/** The same for a character by name, reading only: nothing is created for a character that has no portraits yet. */
+export function peopleFor(settings, charName) {
+    return charName ? wardrobePeople(settings?.perCharacterRefs?.[charName]) : [];
+}
+
+/**
+ * A person added from the wardrobe: a row in portraits with these names and no picture. Someone already there
+ * under the same first name is returned instead of a twin. null for an empty name.
+ */
+export function addPerson(refs, rawName) {
+    const names = String(rawName || '').replace(/\s+/g, ' ').trim();
+    const first = firstName(names);
+    if (!first) return null;
+    const twin = (refs.npcReferences || []).find(n => n && firstName(n.name).toLowerCase() === first.toLowerCase());
+    if (twin) { if (!twin.id) twin.id = uid(); delete twin.fresh; return twin; }
+    const npc = { ...emptyRef(), name: names, id: uid() };
+    refs.npcReferences.push(npc);
+    return npc;
+}
+
+/** The extra people named in a text (lower case), by whole names. A portrait is not needed: clothes go without a face. */
+export function peopleNamed(refs, lower) {
+    return wardrobePeople(refs).filter(p => nameIsInPrompt(p.names, lower));
 }
 
 export function removeNpc(refs, index) {
@@ -98,6 +150,9 @@ export function refNames(refs, charName, userName) {
  *   { kind: 'face', label: 'char_face'|'user_face', name, ref }
  *   { kind: 'outfit', label: 'char_outfit'|'user_outfit', name, who: 'bot'|'user' }
  *   { kind: 'npc', label: 'npc_matched', name, ref }
+ *   { kind: 'outfit', label: 'npc_outfit', name, who: 'npc:<id>' }   (an extra person named in the text)
+ * Extra people have no «what to send» choice of their own: they follow the character's (`sendBot`).
+ * `textPeople` = the extra people whose outfit text goes in front of the prompt.
  */
 export function planReferences({ settings, refs, prompt, charName, userName }) {
     const max = maxGenerationRefs(settings.apiType, settings.model);
@@ -118,11 +173,15 @@ export function planReferences({ settings, refs, prompt, charName, userName }) {
     if (wardrobeOn && charInPrompt && sendFlags(w.sendBot).photo) push({ kind: 'outfit', label: 'char_outfit', name: charDisplay, who: 'bot' });
     if (wardrobeOn && userInPrompt && sendFlags(w.sendUser).photo) push({ kind: 'outfit', label: 'user_outfit', name: userDisplay, who: 'user' });
     for (const npc of matchNpcReferences(prompt, refs?.npcReferences || [])) if (portraitOn(npc)) push({ kind: 'npc', label: 'npc_matched', name: npc.name, ref: npc });
+    // Clothes of the extra people named in the text come last: faces first when the service takes few pictures.
+    const people = wardrobeOn ? peopleNamed(refs, lower) : [];
+    if (sendFlags(w.sendBot).photo) for (const p of people) push({ kind: 'outfit', label: 'npc_outfit', name: p.name, who: npcWho(p.id) });
 
     return {
         plan: all.slice(0, max), all, max, charInPrompt, userInPrompt, charDisplay, userDisplay,
         textBot: wardrobeOn && charInPrompt && sendFlags(w.sendBot).text,
         textUser: wardrobeOn && userInPrompt && sendFlags(w.sendUser).text,
+        textPeople: sendFlags(w.sendBot).text ? people : [],
     };
 }
 
@@ -172,7 +231,19 @@ export function naiPortraitSources({ settings, refs, hay, charName, userName }) 
         if (wardrobeOn && o.outfit) out.push({ kind: 'outfit', name: o.name, who: o.who });
     }
     for (const npc of matchNpcReferences(hay, refs?.npcReferences || [])) if (portraitOn(npc)) out.push({ kind: 'npc', name: npc.name, ref: npc });
+    // The full outfit of an extra person named in the picture, after all the faces. They follow the character's choice.
+    if (wardrobeOn && sendFlags(w.sendBot).photo) for (const p of peopleNamed(refs, hay)) out.push({ kind: 'outfit', name: p.name, who: npcWho(p.id) });
     return out;
+}
+
+/**
+ * NovelAI: what the extra people named in a picture wear, as a comma line each: [{ names, tags }].
+ * `hay` = the text of the picture, lower case. They follow the character's «what to send» choice.
+ */
+export function peopleOutfitTags({ settings, refs, hay, charName }) {
+    const w = settings?.wardrobe || {};
+    if (w.wardrobeEnabled === false || !charName || !sendFlags(w.sendBot).text) return [];
+    return peopleNamed(refs, hay).map(p => ({ names: p.names, tags: outfitTagLine(w, charName, npcWho(p.id)) })).filter(p => p.tags);
 }
 
 /** Entries (vibes, Precise References) whose file is in a successful server listing, one per name, order kept. */
