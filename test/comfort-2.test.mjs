@@ -132,3 +132,34 @@ test('a saved picture keeps its file name', () => {
     assert.equal(downloadName('/user/images/Mira/noext'), 'noext.png');
     assert.equal(downloadName(''), 'picture.png');
 });
+
+// ── built-in NovelAI look for a newcomer ──
+
+test('the built-in negative names nothing a scene can ask for, and the built-in V5 style has artists', async () => {
+    const { NAI_DEFAULT_NEGATIVE, NAI_DEFAULT_STYLE_V5 } = await import('../nai-library.js');
+    const words = NAI_DEFAULT_NEGATIVE.split(',').map(w => w.trim());
+    assert.equal(words.includes('tattoo'), false);
+    assert.equal(words.includes('chibi'), false);
+    assert.ok(words.includes('speech bubble') && words.includes('bad hands'));
+    assert.ok(/::/.test(NAI_DEFAULT_STYLE_V5) && /best quality/.test(NAI_DEFAULT_STYLE_V5));
+});
+
+test('an untouched old built-in style or negative gets the new value; an edited one is left alone', async () => {
+    const { ensureNaiLibrary, NAI_DEFAULT_NEGATIVE, NAI_DEFAULT_STYLE_V5 } = await import('../nai-library.js');
+    const oldStyle = 'muted colors, dim lighting, low key, detailed skin, glossy skin';
+    const oldNeg = 'lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, watermark, logo, signature, text, speech bubble, chibi, bad anatomy, bad hands, extra digits, fewer digits, animal ears, tattoo, flat color, flat shading, plastic skin, airbrushed';
+    const s = {
+        naiStyles: [{ id: 'house-v5', name: 'Домашний V5', model: 'v5', value: oldStyle }, { id: 'sty-own', name: 'Mine', model: 'v5', value: oldStyle }],
+        naiNegatives: [{ id: 'house-neg', name: 'Домашний негатив', value: oldNeg }],
+        naiActiveStyle: { v5: 'house-v5' }, naiActiveNegative: 'house-neg',
+    };
+    assert.equal(ensureNaiLibrary(s), true);
+    assert.equal(s.naiStyles[0].value, NAI_DEFAULT_STYLE_V5);
+    assert.equal(s.naiStyles[1].value, oldStyle, 'the person\'s own entry with the same words is theirs');
+    assert.equal(s.naiNegatives[0].value, NAI_DEFAULT_NEGATIVE);
+    assert.equal(ensureNaiLibrary(s), false, 'nothing more to change on the next start');
+    const edited = { naiStyles: [{ id: 'house-v5', name: 'Домашний V5', model: 'v5', value: `${oldStyle}, film grain` }], naiNegatives: [{ id: 'house-neg', name: 'x', value: `${oldNeg}, blurry` }], naiActiveStyle: {}, naiActiveNegative: '' };
+    ensureNaiLibrary(edited);
+    assert.equal(edited.naiStyles[0].value, `${oldStyle}, film grain`);
+    assert.equal(edited.naiNegatives[0].value, `${oldNeg}, blurry`);
+});

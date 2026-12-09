@@ -206,10 +206,21 @@ export function enforceFreeTier(width, height, steps, allowAnlas) {
 // ─────────────────────────── library: constants and seed ───────────────────────────
 
 // House look (rounds 1–5 of nai-style). These remain the seed and the fallback for an empty / broken library.
-export const NAI_DEFAULT_STYLE_V5 = 'muted colors, dim lighting, low key, detailed skin, glossy skin';
+// V5 house style: the artist mix the styles gallery shows as its house V5 look. The bare look words that were here
+// before 0.10.0 gave newcomers a waxy picture.
+export const NAI_DEFAULT_STYLE_V5 = '0.85::sasha khmel::, 1.0::en (e898n) ::, 0.4::quilm::, 0.7::lart_art1 ::, 0.7::cuso4 suiwabutu ::, sanbonzakura, 0.5::zero_q_0q ::, muted colors, masterpiece, best quality, highly detailed, absurdres, defined anatomy, very aesthetic, 1.5::cinematic filter::, clean lineart, clean coloring, sharp focus, 0.9::teeniika::, photorealistic, high complexity, depthness';
 // 4.5 house style: an artist mix.
 export const NAI_DEFAULT_STYLE_45 = '0.8::lart_art1 ::, 1.6::zero_q_0q::, 0.7::etceteraart::, 1.3::dang0_23 ::, 0.9::lesly_oh::, 0.5::sasha_khmel::, -2::multiple images::, intricate details, perfect anatomy, realistic, highres_quality, ultra_detail, sidelighting, volumetric_shadow, chiaroscuro, photorealistic_background, depth_of_field, masterpiece, best quality, very aesthetic, absurdres, highly detailed, sharp focus';
-export const NAI_DEFAULT_NEGATIVE = 'lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, watermark, logo, signature, text, speech bubble, chibi, bad anatomy, bad hands, extra digits, fewer digits, animal ears, tattoo, flat color, flat shading, plastic skin, airbrushed';
+// Nothing here may name a thing a scene can ask for: «tattoo» and «chibi» were in it before 0.10.0 and washed out
+// tattooed characters and chibi panels.
+export const NAI_DEFAULT_NEGATIVE = 'lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, watermark, logo, signature, text, speech bubble, bad anatomy, bad hands, extra digits, fewer digits, animal ears, flat color, flat shading, plastic skin, airbrushed';
+
+// Seed values of earlier versions. A seed entry that still holds one word for word was never edited by the person
+// and gets the current value; an edited one is left alone.
+const NAI_OLD_SEED_VALUES = Object.freeze({
+    'house-v5': ['muted colors, dim lighting, low key, detailed skin, glossy skin'],
+    'house-neg': ['lowres, artistic error, worst quality, bad quality, jpeg artifacts, very displeasing, watermark, logo, signature, text, speech bubble, chibi, bad anatomy, bad hands, extra digits, fewer digits, animal ears, tattoo, flat color, flat shading, plastic skin, airbrushed'],
+});
 
 // Styles found on the NovelAI site, inactive until picked.
 const FOUND_STYLES = [
@@ -274,6 +285,13 @@ export function ensureNaiLibrary(settings) {
     for (const e of settings.naiStyles) {
         if (NAI_OLD_SEED_NAMES[e.id] && e.name === NAI_OLD_SEED_NAMES[e.id]) {
             e.name = NAI_SEED_STYLES.find(x => x.id === e.id).name;
+            changed = true;
+        }
+    }
+    for (const [list, seeds] of [[settings.naiStyles, NAI_SEED_STYLES], [settings.naiNegatives, NAI_SEED_NEGATIVES]]) {
+        for (const e of list) {
+            if (!NAI_OLD_SEED_VALUES[e.id]?.includes(e.value)) continue;
+            e.value = seeds.find(x => x.id === e.id).value;
             changed = true;
         }
     }
