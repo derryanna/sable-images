@@ -44,12 +44,13 @@ export function pictureSummary(settings, presets = []) {
     return settings.apiType === 'novelai' ? `${naiModelName(settings.novelaiModel)} · ${size}` : size;
 }
 
-/** `params` = normalizeNaiParams(settings) from nai-library.js. */
-export function fineSummary(settings, params) {
+/** `params` = normalizeNaiParams(settings) from nai-library.js; `styleScale` = the CFG the style in use brings, if any. */
+export function fineSummary(settings, params, styleScale = null) {
     if (settings.apiType === 'openai' || settings.apiType === 'gemini') return tr(`повторов при сбое: {0}`, retryCount(settings));
     if (isNaiMedium(settings.novelaiModel)) return tr(`{0} {1}, закреплено моделью`, params.steps, plural(params.steps, tr('шаг'), tr('шага'), tr('шагов')));
     const seed = Number(params.seed) >= 0 ? tr(`сид {0}`, params.seed) : tr('сид случайный');
-    return `${params.steps} ${plural(params.steps, tr('шаг'), tr('шага'), tr('шагов'))} · CFG ${params.scale} · ${SAMPLER_NAMES[params.sampler] || params.sampler} · ${seed}`;
+    const cfg = styleScale == null ? `CFG ${params.scale}` : tr(`CFG {0} от стиля`, styleScale);
+    return `${params.steps} ${plural(params.steps, tr('шаг'), tr('шага'), tr('шагов'))} · ${cfg} · ${SAMPLER_NAMES[params.sampler] || params.sampler} · ${seed}`;
 }
 
 export function wardrobeSummary(wardrobe, profileName = '') {

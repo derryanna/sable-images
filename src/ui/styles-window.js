@@ -26,7 +26,7 @@ export function openEntryPicker(kind, onchange = () => {}) {
     const first = getSettings();
     if (nl.ensureNaiLibrary(first)) save();
     let query = '';
-    let editing = null;       // { id | null, name, value, model }
+    let editing = null;       // { id | null, name, value, model, scale }
     let otherOpen = false;    // the fold with the other model family's styles
     let tab = kind === 'styles' ? stylesStartTab(first) : 'mine';
     let gallery = null, galleryError = '', loading = false, gkind = '', gquery = '';
@@ -59,13 +59,15 @@ export function openEntryPicker(kind, onchange = () => {}) {
         const modelSeg = kind === 'styles' ? h('div', { class: 'sbi-row' }, h('label', { class: 'sbi-k' }, tr('Для модели')), h('div', {})) : null;
         const drawSeg = () => modelSeg?.lastChild.replaceWith(seg(MODEL_OPTIONS, entryModel, (v) => { entryModel = v; drawSeg(); }));
         drawSeg();
+        const scale = kind === 'styles' ? h('input', { class: 'text_pole sbi-in num', type: 'number', min: 0.1, max: 10, step: 0.1, value: editing.scale ?? '', placeholder: tr('общий'), 'aria-label': tr('CFG стиля') }) : null;
+        const scaleRow = scale ? h('div', { class: 'sbi-row' }, h('label', { class: 'sbi-k' }, tr('CFG стиля')), scale, h('span', { class: 'sbi-meta' }, tr('пусто = общий CFG'))) : null;
         const done = () => { editing = null; api.rerender(); };
-        body.append(name, value, ...(modelSeg ? [modelSeg] : []), h('div', { class: 'sbi-actions' },
+        body.append(name, value, ...(modelSeg ? [modelSeg] : []), ...(scaleRow ? [scaleRow] : []), h('div', { class: 'sbi-actions' },
             h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: done }, tr('Отмена')),
             h('button', {
                 type: 'button', class: 'menu_button sbi-btn', onclick: () => {
                     if (!value.value.trim()) { toast('warning', tr('Пусто: впишите теги')); return; }
-                    const data = { name: name.value, value: value.value, model: entryModel };
+                    const data = { name: name.value, value: value.value, model: entryModel, ...(scale ? { scale: scale.value } : {}) };
                     if (editing.id) nl.updateNaiEntry(s, kind, editing.id, data); else nl.addNaiEntry(s, kind, data);
                     tab = 'mine';
                     changed(); done();
@@ -105,10 +107,11 @@ export function openEntryPicker(kind, onchange = () => {}) {
                         changed(); drawList();
                     },
                 }, e.name || tr('(без названия)')),
+                kind === 'styles' && e.scale ? h('span', { class: 'sbi-meta sbi-cfg', title: tr('Этот стиль рисуется со своим CFG') }, `CFG ${e.scale}`) : null,
                 other ? h('span', { class: 'sbi-meta' }, tr(`для {0}`, FAMILY_NAMES[e.model])) : null,
                 h('button', {
                     type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': tr(`Ещё: {0}`, e.name), onclick: (ev) => openMenu(ev.currentTarget, [
-                        { label: tr('Изменить'), onclick: () => { editing = { id: e.id, name: e.name, value: e.value, model: e.model }; api.rerender(); } },
+                        { label: tr('Изменить'), onclick: () => { editing = { id: e.id, name: e.name, value: e.value, model: e.model, scale: e.scale }; api.rerender(); } },
                         { label: tr('Сделать копию'), onclick: () => { nl.duplicateNaiEntry(s, kind, e.id); changed(); drawList(); } },
                         { label: tr('Удалить'), danger: true, onclick: async () => { if (await confirmBox(tr(`Удалить «{0}»?`, e.name))) { nl.removeNaiEntry(s, kind, e.id); changed(); drawList(); } } },
                     ]),
@@ -167,6 +170,7 @@ export function openEntryPicker(kind, onchange = () => {}) {
                 },
             },
             h('img', { loading: 'lazy', alt: '', src: nl.naiGalleryImageUrl(st.gid) }),
+            st.scale ? h('span', { class: 'sbi-gcfg' }, `CFG ${st.scale}`) : null,
             h('span', { class: 'sbi-nm' }, inLibrary(s, st) ? `✓ ${st.name}` : st.name))));
             if (!list.length) grid.append(h('p', { class: 'sbi-hint' }, tr('Ничего не нашлось.')));
         };
@@ -174,7 +178,7 @@ export function openEntryPicker(kind, onchange = () => {}) {
         body.append(chips,
             h('input', { class: 'text_pole sbi-in', type: 'search', value: gquery, placeholder: tr('Поиск'), 'aria-label': tr('Поиск'), oninput: (e) => { gquery = e.target.value; drawGrid(); } }),
             grid,
-            h('p', { class: 'sbi-hint' }, tr(`Одна и та же сцена в каждом стиле, для модели, которой вы рисуете сейчас ({0}). Тап примеряет стиль на следующих картинках, второй тап снимает. Ваш выбранный стиль при этом не меняется. ✓ = уже в «Моих».`, FAMILY_NAMES[slot])));
+            h('p', { class: 'sbi-hint' }, tr(`Одна и та же сцена в каждом стиле, для модели, которой вы рисуете сейчас ({0}). Тап примеряет стиль на следующих картинках, второй тап снимает. Ваш выбранный стиль при этом не меняется. ✓ = уже в «Моих». Плашка CFG = стиль рисуется со своим CFG, он приходит вместе со стилем.`, FAMILY_NAMES[slot])));
     };
 
     const build = (body, api) => {

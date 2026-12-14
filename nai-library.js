@@ -257,6 +257,13 @@ export function newNaiId(prefix = 'nai') {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** A style's own CFG: a number 0.1…10 in steps of 0.1, or undefined when the style has none. */
+export function cleanNaiScale(v) {
+    if (v === '' || v == null) return undefined;
+    const n = Math.round(Number(String(v).replace(',', '.')) * 10) / 10;
+    return Number.isFinite(n) && n > 0 && n <= 10 ? n : undefined;
+}
+
 function cleanEntry(e, kind) {
     if (!e || typeof e !== 'object') return null;
     const out = {
@@ -265,6 +272,7 @@ function cleanEntry(e, kind) {
         value: String(e.value ?? '').trim(),
     };
     if (kind === 'styles') out.model = ['4.5', 'v5', 'any'].includes(e.model) ? e.model : 'any';
+    if (kind === 'styles' && cleanNaiScale(e.scale) !== undefined) out.scale = cleanNaiScale(e.scale);
     if (e.fav === true) out.fav = true;
     return out;
 }
@@ -366,6 +374,11 @@ export function activeNaiStyleTags(settings, model) {
     return key === 'v5' ? NAI_DEFAULT_STYLE_V5 : NAI_DEFAULT_STYLE_45;
 }
 
+/** The CFG the style in use asks for (a try-on first, then the chosen style); null = the general CFG. */
+export function activeNaiStyleScale(settings, model) {
+    return cleanNaiScale(activeNaiStyle(settings, model)?.scale) ?? null;
+}
+
 export function activeNaiNegativeEntry(settings, model) {
     // A style being tried on brings the negative the gallery pairs with it (the card was drawn with both).
     const t = model === undefined ? null : naiTryStyle(settings, model);
@@ -410,6 +423,10 @@ export function updateNaiEntry(settings, kind, id, patch = {}) {
     if (patch.name !== undefined) entry.name = String(patch.name).trim();
     if (patch.value !== undefined) entry.value = String(patch.value).trim();
     if (patch.fav !== undefined) { if (patch.fav) entry.fav = true; else delete entry.fav; }
+    if (kind === 'styles' && patch.scale !== undefined) {
+        const scale = cleanNaiScale(patch.scale);
+        if (scale === undefined) delete entry.scale; else entry.scale = scale;
+    }
     if (kind === 'styles' && patch.model !== undefined) {
         entry.model = ['4.5', 'v5', 'any'].includes(patch.model) ? patch.model : 'any';
         // A style active for a model it no longer serves is dropped from that slot.
@@ -573,7 +590,9 @@ export function parseNaiGallery(text) {
         const name = plainLine(raw.name, 120), value = plainLine(raw.tags, 4000);
         if (!name || !value) continue;
         seen.add(gid);
-        styles.push({ gid, name, value, model: ['4.5', 'v5', 'any'].includes(raw.model) ? raw.model : 'any', kinds: kindList(raw.kinds) });
+        const style = { gid, name, value, model: ['4.5', 'v5', 'any'].includes(raw.model) ? raw.model : 'any', kinds: kindList(raw.kinds) };
+        if (cleanNaiScale(raw.scale) !== undefined) style.scale = cleanNaiScale(raw.scale);   // the CFG the style's author recommends
+        styles.push(style);
     }
     return { styles, kinds: kindList(j.kinds) };
 }
@@ -632,6 +651,7 @@ export function setNaiTryStyle(settings, style) {
     if (!name || !value) return null;
     settings.naiTryStyle = { name, value, model: ['4.5', 'v5', 'any'].includes(style.model) ? style.model : 'any' };
     if (style.gid) settings.naiTryStyle.gid = String(style.gid).slice(0, 40);
+    if (cleanNaiScale(style.scale) !== undefined) settings.naiTryStyle.scale = cleanNaiScale(style.scale);
     const negative = plainLine(style.negative, 4000);
     if (negative) {
         settings.naiTryStyle.negative = negative;
@@ -653,6 +673,7 @@ export function naiTryStyle(settings, model) {
     if (!t || typeof t !== 'object' || !t.name || !t.value) return null;
     if (model !== undefined && t.model !== 'any' && t.model !== naiModelKey(model)) return null;
     return { id: '', name: String(t.name), value: String(t.value), model: t.model === '4.5' || t.model === 'v5' ? t.model : 'any', gid: t.gid || '', tryOn: true,
+        ...(cleanNaiScale(t.scale) !== undefined ? { scale: cleanNaiScale(t.scale) } : {}),
         negative: typeof t.negative === 'string' ? t.negative : '', negativeName: typeof t.negativeName === 'string' ? t.negativeName : '' };
 }
 
@@ -664,7 +685,9 @@ export function keepNaiTryStyle(settings, forModel) {
     const t = naiTryStyle(settings);
     if (!t) return null;
     const list = Array.isArray(settings.naiStyles) ? settings.naiStyles : [];
-    const entry = list.find(e => e.value === t.value && e.model === t.model) || addNaiEntry(settings, 'styles', { name: t.name, value: t.value, model: t.model });
+    const entry = list.find(e => e.value === t.value && e.model === t.model) || addNaiEntry(settings, 'styles', { name: t.name, value: t.value, model: t.model, scale: t.scale });
+    // The same tags were in the library without a CFG: the gallery's one comes along. A CFG the person set stays.
+    if (t.scale !== undefined && entry.scale === undefined) entry.scale = t.scale;
     let negativeEntry = null;
     if (t.negative) {
         const negs = Array.isArray(settings.naiNegatives) ? settings.naiNegatives : [];

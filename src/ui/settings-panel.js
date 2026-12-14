@@ -277,6 +277,7 @@ function pictureCard(s, rows) {
 
 function fineCard(s, rows) {
     const params = nl.normalizeNaiParams(s);
+    const styleScale = s.apiType === 'novelai' ? nl.activeNaiStyleScale(s, s.novelaiModel) : null;
     const field = (label, input) => h('div', {}, h('label', {}, label), input);
     const body = [];
     if (rows.fine) {
@@ -285,6 +286,7 @@ function fineCard(s, rows) {
         four.push(field('CFG', numberInput('novelaiCfgScale', { min: 0, max: 10, step: 0.1 })));
         if (!rows.fineLocked) four.push(field('Rescale', numberInput('novelaiCfgRescale', { min: 0, max: 1, step: 0.02 })));
         body.push(h('div', { class: 'sbi-four' }, four));
+        if (styleScale != null) body.push(h('p', { class: 'sbi-hint' }, tr(`Сейчас рисуется с CFG {0}: его принёс стиль «{1}». Поле CFG выше работает для стилей без своего CFG.`, styleScale, nl.activeNaiStyle(s, s.novelaiModel)?.name || '')));
         // The seed has its own row: −1 means a new one for every picture, and the dice puts −1 back in one tap.
         if (rows.seed) {
             body.push(row(tr('Сид'), numberInput('novelaiSeed', { min: -1 }),
@@ -309,7 +311,7 @@ function fineCard(s, rows) {
     const settle = (input, value) => {
         input.value = value;
         const sum = root?.querySelector('details[data-card="fine"] > summary .sbi-s');
-        if (sum) sum.textContent = fineSummary(s, nl.normalizeNaiParams(s));
+        if (sum) sum.textContent = fineSummary(s, nl.normalizeNaiParams(s), nl.activeNaiStyleScale(s, s.novelaiModel));
     };
     const retries = h('input', {
         class: 'text_pole sbi-in', type: 'number', min: 0, max: 5, step: 1, value: retryCount(s), inputMode: 'numeric',
@@ -323,7 +325,7 @@ function fineCard(s, rows) {
     });
     body.push(h('div', { class: 'sbi-four' }, field(tr('Повторов при сбое'), retries), field(tr('Пауза, секунд'), pause)),
         h('p', { class: 'sbi-hint' }, tr('Повтор делается сам, когда сервис занят или оборвалась сеть. 0 = не повторять. Пауза стоит перед первым повтором и удваивается с каждым следующим.')));
-    return card('fine', tr('Тонкие настройки'), fineSummary(s, params), body, openCards);
+    return card('fine', tr('Тонкие настройки'), fineSummary(s, params, styleScale), body, openCards);
 }
 
 function wardrobeCard(s) {

@@ -212,7 +212,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     const styleTags = tag.plain === true ? '' : nl.activeNaiStyleTags(settings, model);
     const styleLabel = tag.plain === true ? '' : nl.naiStyleLabel(settings, model);
     const quality = settings.novelaiQuality !== false;
-    const common = { styleTags, styleSuffix: tag.plain === true ? '' : look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
+    const common = { styleTags, styleSuffix: tag.plain === true ? '' : look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: (tag.plain === true ? null : nl.activeNaiStyleScale(settings, model)) ?? params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
     // What became of each portrait row. Through a proxy or Naistera none goes: every wanted one is reported as such.
     const hay = naiHay(tag.prompt, instr);
     const rows = alone ? [] : portraitRows({ settings, refs: characterRefs(settings, cn), lower: hay, charName: cn, userName: un });
