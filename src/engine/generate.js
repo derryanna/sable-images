@@ -74,7 +74,7 @@ function wholeAddress(url) {
     return url;
 }
 
-async function generateOpenAI(settings, { prompt, style, refs, tag }) {
+async function generateOpenAI(settings, { prompt, style, refs, tag, signal = null }) {
     let response;
     if (isDirectImagesApiModel(settings.model)) {
         const req = buildOpenAIImagesRequest({ settings, prompt, style, refs, blockRatio: tag.aspectRatio });
@@ -85,15 +85,15 @@ async function generateOpenAI(settings, { prompt, style, refs, tag }) {
                 const mime = req.form.mimes?.[i] || 'image/jpeg';
                 form.append('image[]', base64ToBlob(b64, mime), `ref_${i + 1}.${mime === 'image/jpeg' ? 'jpg' : mime.slice(6)}`);
             });
-            response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey), body: form });
+            response = await robustFetch(wholeAddress(req.url), { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey), body: form });
         } else {
-            response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.json) });
+            response = await robustFetch(wholeAddress(req.url), { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.json) });
         }
         log('INFO', `OpenAI images: model=${settings.model}, refs=${req.refsSent}`);
     } else {
         const req = buildOpenAIChatRequest({ settings, prompt, style, refs, blockRatio: tag.aspectRatio, imageSize: tag.imageSize });
         log('INFO', `OpenAI chat: model=${settings.model}, refs=${req.refsSent}`);
-        response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
+        response = await robustFetch(wholeAddress(req.url), { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
     }
     if (!response.ok) throw await readFailure(response, settings);
     const found = extractImageFromChatResponse(await response.json());
@@ -101,10 +101,10 @@ async function generateOpenAI(settings, { prompt, style, refs, tag }) {
     return /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
 }
 
-async function generateGemini(settings, { prompt, style, refs, tag }) {
+async function generateGemini(settings, { prompt, style, refs, tag, signal = null }) {
     const req = buildGeminiRequest({ settings, prompt, style, refs, blockRatio: tag.aspectRatio, imageSize: tag.imageSize });
     log('INFO', `Gemini: model=${settings.model}, refs=${req.refsSent}`);
-    const response = await robustFetch(wholeAddress(req.url), { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
+    const response = await robustFetch(wholeAddress(req.url), { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(req.body) });
     if (!response.ok) throw await readFailure(response, settings);
     const found = extractGeminiImage(await response.json());
     if (!found) throw failure(tr('В ответе Gemini нет картинки'), 'noimage');
@@ -122,6 +122,7 @@ async function withRetries(settings, onStatus, run) {
             return await run();
         } catch (error) {
             lastError = error;
+            if (error?.code === 'stopped') break;   // stopped by hand: no more tries
             log('ERROR', `attempt ${attempt + 1} failed: ${error.message}`);
             if (!isRetryableError(error) || attempt === maxRetries) break;
             const delay = baseDelay * Math.pow(2, attempt);
@@ -183,7 +184,7 @@ export async function generateStandalone(tag, settings, { onStatus = null } = {}
  * (where «the previous picture of the chat» is counted from). `scene` = what the caller took from the chat when
  * the draw started (see sceneNow); without it, it is taken here, before the first wait.
  */
-export async function generateForTag(tag, { onStatus = null, messageId = null, scene = sceneNow(messageId) } = {}) {
+export async function generateForTag(tag, { onStatus = null, messageId = null, scene = sceneNow(messageId), signal = null } = {}) {
     const live = getSettings();
     if (bindLegacyKey(live)) save();
     // Everything this job reads comes from a copy taken now: a profile switch while portraits load must not
@@ -224,10 +225,10 @@ export async function generateForTag(tag, { onStatus = null, messageId = null, s
     log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}, extra people dressed=${planned.textPeople.length}; refs loaded=${refs.length}/${planned.max}`);
 
     return await withRetries(settings, onStatus, async () => {
-        if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings, scene);
+        if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings, scene, signal);
         const dataUrl = settings.apiType === 'gemini'
-            ? await generateGemini(settings, { prompt, style, refs, tag })
-            : await generateOpenAI(settings, { prompt, style, refs, tag });
+            ? await generateGemini(settings, { prompt, style, refs, tag, signal })
+            : await generateOpenAI(settings, { prompt, style, refs, tag, signal });
         return { dataUrl, styleLabel: settings.slayStyleName || '', portraits: portraitReport(rows, takesRefs ? seen : null) };
     });
 }

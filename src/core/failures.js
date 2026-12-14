@@ -3,7 +3,7 @@
 
 import { tr } from './i18n.js';
 
-export const FAILURE_CODES = Object.freeze(['setup', 'key', 'paid', 'rate', 'busy', 'timeout', 'network', 'refused', 'noimage', 'save', 'unknown']);
+export const FAILURE_CODES = Object.freeze(['setup', 'key', 'paid', 'rate', 'busy', 'timeout', 'network', 'refused', 'noimage', 'save', 'stopped', 'unknown']);
 
 /** An error that already knows its code. */
 export const failure = (message, code) => Object.assign(new Error(message), { code });
@@ -87,6 +87,7 @@ export function failureAdvice(code) {
         case 'refused': return tr('Сервис отказался рисовать эту сцену. Нажмите «Ещё раз» или выберите другую модель.');
         case 'noimage': return tr('Сервис ответил без картинки. Нажмите «Ещё раз».');
         case 'save': return tr('Картинка нарисована, но не сохранилась в таверне. Нажмите «Ещё раз».');
+        case 'stopped': return tr('Вы остановили эту картинку. «Ещё раз» нарисует её.');
         default: return tr('Картинка не нарисована. Нажмите «Ещё раз».');
     }
 }

@@ -26,7 +26,10 @@ const instructionOf = (el) => decodeAttributeEntities(el.getAttribute('data-iig-
 function loadingPlaceholder(over = false) {
     const label = h('span', { class: 'sbi-ph-label' }, tr('Рисую…'));
     const timer = h('span', { class: 'sbi-ph-timer' });
-    const el = h('div', { class: over ? 'sbi sbi-busy' : 'sbi sbi-ph', role: 'status' }, h('span', { class: 'sbi-spin', 'aria-hidden': 'true' }), label, timer);
+    // «Стоп»: the draw gives this picture up at once (drawTag sets el.cancel while a stop is still possible).
+    const stopButton = h('button', { type: 'button', class: 'menu_button sbi-btn sbi-ph-stop', title: tr('Остановить эту картинку'), 'aria-label': tr('Остановить эту картинку'),
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); el.cancel?.(); } }, tr('Стоп'));
+    const el = h('div', { class: over ? 'sbi sbi-busy' : 'sbi sbi-ph', role: 'status' }, h('span', { class: 'sbi-spin', 'aria-hidden': 'true' }), label, timer, stopButton);
     const start = Date.now(), limit = Math.floor(FETCH_TIMEOUT / 1000);
     const tick = () => {
         if (!el.isConnected && Date.now() - start > 2000) { clearInterval(el._timer); return; }
@@ -37,6 +40,7 @@ function loadingPlaceholder(over = false) {
     tick();
     el.setLabel = (t) => { label.textContent = t; };
     el.stop = () => clearInterval(el._timer);
+    el.noCancel = () => { el.cancel = null; stopButton.remove(); };
     return el;
 }
 
@@ -184,8 +188,17 @@ async function drawTag(job, tag, slot, index) {
     // A legacy [IMG:GEN:{…}] marker is stored from here on as an ordinary picture tag that keeps its instruction.
     const markup = clearFailed(tag.isNewFormat ? tag.fullMatch : legacyToImgTag(tag));
     const oldPath = currentSrc(markup);
+    // «Стоп» on the sign: the request is dropped, no further try starts, and whatever still arrives is thrown away.
+    const stopper = new AbortController();
+    const stoppedNow = () => failure(tr('Картинка остановлена'), 'stopped');
+    const stopped = new Promise((_, reject) => { slot.cancel = () => { stopper.abort(); reject(stoppedNow()); }; });
+    stopped.catch(() => {});
     try {
-        const { dataUrl, styleLabel, portraits } = await generateForTag(tag, { onStatus: (t) => slot.setLabel(t), messageId: job.messageId, scene: job.scene });
+        const drawing = generateForTag(tag, { onStatus: (t) => { if (stopper.signal.aborted) throw stoppedNow(); slot.setLabel(t); }, messageId: job.messageId, scene: job.scene, signal: stopper.signal });
+        drawing.catch(() => {});
+        const { dataUrl, styleLabel, portraits } = await Promise.race([drawing, stopped]);
+        // A picture that has arrived is kept: from here on there is nothing left to stop.
+        slot.noCancel();
         slot.setLabel(tr('Сохраняю…'));
         // The folder of the chat the draw started in, not of whatever is open now.
         const path = await saveGenerated(dataUrl, job.folder).catch((e) => { throw failure(e.message, 'save'); });
@@ -211,14 +224,16 @@ async function drawTag(job, tag, slot, index) {
         if (total > 1) toast('success', tr(`Картинка {0} из {1} готова`, index + 1, total), 2000);
         return true;
     } catch (error) {
-        log('ERROR', `picture ${index + 1} failed: ${error.message}`);
         slot.stop();
         const code = failureCode(error);
+        const byHand = code === 'stopped';
+        log(byHand ? 'INFO' : 'ERROR', byHand ? `picture ${index + 1} stopped by hand` : `picture ${index + 1} failed: ${error.message}`);
         if (slot._host) {
             // A redraw that failed keeps the picture that was there; a line under it says what to do.
             slot.remove();
             slot._host.classList.remove('sbi-drawing');
-            if (slot._host.isConnected) failNote(slot._host, failureAdvice(code), code);
+            // A stopped redraw simply leaves the old picture as it was.
+            if (slot._host.isConnected && !byHand) failNote(slot._host, failureAdvice(code), code);
         } else if (slot._old) {
             if (slot.isConnected) { const parent = slot.parentElement; slot.replaceWith(slot._old); addPictureButtons(parent); }
         } else {
@@ -227,9 +242,9 @@ async function drawTag(job, tag, slot, index) {
             if (!isLiveImagePath(oldPath)) {
                 replaceTagInMessageSource(message, tag, markFailed(markup, code), { swipeId });
             }
-            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(failureAdvice(code), error.message, decodeAttributeEntities(instructionAttribute(markup)), code));
+            liveSpot(job, tag, slot)?.replaceWith(errorPlaceholder(failureAdvice(code), byHand ? '' : error.message, decodeAttributeEntities(instructionAttribute(markup)), code));
         }
-        toast('error', error.message, 6000);
+        if (byHand) toast('info', tr('Картинка остановлена'), 2500); else toast('error', error.message, 6000);
         return false;
     }
 }

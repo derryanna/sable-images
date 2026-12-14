@@ -176,7 +176,7 @@ async function failed(response, label, settings) {
  * `scene` = the names of the chat the draw started in ({ charName, userName }), taken before any wait: portraits
  * and outfits are looked up for that chat even when another one is opened while the plugin answers.
  */
-export async function generateNovelAI(tag, settings = getSettings(), scene = null) {
+export async function generateNovelAI(tag, settings = getSettings(), scene = null, signal = null) {
     const cn = scene ? scene.charName : charName(), un = scene ? scene.userName : userName();
     // A legacy [IMG:GEN:…] instruction (also one already stored as a picture tag) gets the outfit text the other routes put in front of the prompt.
     const source = tag.instruction && (tag.isNewFormat === false || tag.fromLegacy === true) ? withOutfitPrefix(tag.instruction, tag.outfitPrefix) : tag.instruction;
@@ -228,7 +228,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         const base = naisteraBase(settings);
         let response;
         try {
-            response = await robustFetch(`${base}/api/generate`, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+            response = await robustFetch(`${base}/api/generate`, { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
         } catch (e) { throw new Error(tr(`NovelAI через Naistera: {0} не ответил (сеть / CORS). {1}`, base, e?.message || '').trim()); }
         if (!response.ok) throw await failed(response, tr('NovelAI через Naistera'), settings);
         const result = await response.json();
@@ -242,7 +242,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         const body = nc.buildNaiProxyBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed });
         if (dropped) warnOnce(`proxy:${dropped}`, tr(`Через прокси {0} не отправляются`, dropped));
         log('INFO', `NovelAI (proxy): model=${body.model}, ${body.size}, steps=${body.steps}, style=${styleLabel}`);
-        const response = await robustFetch(`${endpoint}/v1/images/generations`, { method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+        const response = await robustFetch(`${endpoint}/v1/images/generations`, { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
         if (!response.ok) throw await failed(response, tr('NovelAI через прокси'), settings);
         const found = extractImageFromChatResponse(await response.json());
         if (!found) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
@@ -275,7 +275,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         warnOnce('nochars', tr('Серверный плагин nai-vibe не установлен: персонажи склеены в один промпт'));
     }
     log('INFO', `NovelAI (${viaPlugin ? 'nai-vibe' : 'ST'}): model=${model}${look.fromBlock ? ' (from block)' : ''}, ${width}x${height}, steps=${body.steps}, style=${styleLabel}, chars=${body.characters.length}, vibes=${body.vibes.length}, refs=${body.precise_refs?.length || 0}`);
-    const response = await robustFetch(viaPlugin ? `${NAI_VIBE_API}/generate` : '/api/novelai/generate-image', { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+    const response = await robustFetch(viaPlugin ? `${NAI_VIBE_API}/generate` : '/api/novelai/generate-image', { signal, method: 'POST', headers: headers(), body: JSON.stringify(body) });
     if (!response.ok) {
         if (!viaPlugin && response.status === 400) throw failure(tr('NovelAI: токен не найден в таверне. Вставьте его в API Connections → NovelAI и нажмите Connect.'), 'key');
         throw await failed(response, 'NovelAI', settings);

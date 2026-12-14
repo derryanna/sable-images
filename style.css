@@ -156,6 +156,7 @@
 .sbi-ph { display: flex; align-items: center; gap: 8px; min-height: 38px; margin: 6px 0; padding: 4px 10px; border: 1px dashed var(--sbi-line); border-radius: 8px; background: var(--sbi-field); }
 .sbi-ph .sbi-ph-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbi .sbi-ph-timer { color: var(--sbi-dim); flex: none; font-variant-numeric: tabular-nums; }
+.sbi .sbi-ph-stop { flex: none; width: auto; min-height: 28px; margin: 0; padding: 0 10px; }
 .sbi-ph-error { border-color: var(--sbi-warn); flex-wrap: wrap; padding-block: 6px; }
 /* A failure is read on a phone: its words wrap instead of ending in «…». */
 .sbi-ph-error .sbi-ph-text { flex: 1 1 12em; min-width: 0; }

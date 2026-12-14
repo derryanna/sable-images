@@ -9,7 +9,10 @@ import { tr } from '../core/i18n.js';
 const IS_IOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 export const FETCH_TIMEOUT = IS_IOS ? 180000 : 300000;
 
-/** fetch with a timeout, so a stalled request cannot hang a picture forever. */
+/** The error of a request the person stopped by hand: never retried, shown as «остановлена». */
+export const stoppedError = () => Object.assign(new Error('Stopped'), { code: 'stopped' });
+
+/** fetch with a timeout, so a stalled request cannot hang a picture forever. `options.signal` stops it by hand. */
 export async function robustFetch(url, options = {}) {
     if (IS_IOS) return await xhrFetch(url, options);
     return await timedFetch(url, options);
@@ -24,15 +27,20 @@ const NO_BODY = new Set([204, 205, 304]);
 export async function timedFetch(url, options = {}, ms = FETCH_TIMEOUT) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
+    // `options.signal`: the person pressed «Стоп». The request is dropped at once and the error says so.
+    const outer = options.signal || null;
+    const onStop = () => controller.abort();
+    if (outer?.aborted) controller.abort(); else outer?.addEventListener('abort', onStop, { once: true });
     try {
         const r = await fetch(url, { ...options, signal: controller.signal });
         if (r.status < 200 || r.status > 599) return r;
         const body = await r.arrayBuffer();
         return new Response(NO_BODY.has(r.status) ? null : body, { status: r.status, statusText: r.statusText, headers: r.headers });
     } catch (e) {
+        if (outer?.aborted) throw stoppedError();
         if (e.name === 'AbortError') throw new Error(`Request timed out after ${Math.round(ms / 60000)} minutes`);
         throw e;
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); outer?.removeEventListener('abort', onStop); }
 }
 
 // iOS Safari drops long fetches when the tab loses focus; XMLHttpRequest survives better (JSON / text bodies only).
@@ -48,6 +56,10 @@ function xhrFetch(url, options = {}) {
             ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, statusText: xhr.statusText,
             text: () => Promise.resolve(xhr.responseText), json: () => Promise.resolve(JSON.parse(xhr.responseText)),
         });
+        if (options.signal) {
+            if (options.signal.aborted) { reject(stoppedError()); return; }
+            options.signal.addEventListener('abort', () => { xhr.abort(); reject(stoppedError()); }, { once: true });
+        }
         xhr.ontimeout = () => reject(new Error('Request timed out (iOS)'));
         xhr.onerror = () => reject(new Error('Network error (iOS)'));
         xhr.send(options.body || null);
