@@ -862,6 +862,7 @@ export const EN = Object.freeze({
     'К списку страниц': 'Back to the list of pages',
     'Библиотека: короткие ответы': 'Library: short answers',
     'CFG {0} от стиля': 'CFG {0} from the style',
+    'готовый блок для ExtBlocks · страница манхвы: панели сверху вниз, для NovelAI': 'a ready block for ExtBlocks · a manhua page: panels from top to bottom, for NovelAI',
     'Остановить эту картинку': 'Stop this picture',
     'Картинка остановлена': 'The picture was stopped',
     'Вы остановили эту картинку. «Ещё раз» нарисует её.': 'You stopped this picture. "Again" draws it.',

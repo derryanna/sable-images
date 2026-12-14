@@ -84,7 +84,7 @@ test('the library asks no model: its pure file holds no request, the window only
 
 test('both block files exist and have the shape ExtBlocks imports: a name, an id of their own, a context', () => {
     const files = blockFiles();
-    assert.deepEqual(files.map(f => f.file), ['sable-picture.json', 'naicom_q.json']);
+    assert.deepEqual(files.map(f => f.file), ['sable-picture.json', 'naicom_q.json', 'sable-manhua.json']);
     const ids = new Set();
     for (const f of files) {
         const b = block(f.file);
@@ -123,6 +123,24 @@ test('the basic block returns a tag this extension draws from', async () => {
     assert.equal(tags[0].aspectRatio, '2:3');
     assert.ok(b.prompt.length < 1800, 'short enough to read and change');
     assert.doesNotMatch(b.prompt, /[А-Яа-яЁё]/);
+});
+
+test('the manhua block asks for stacked panels and returns the same kind of tag as the comic block', async () => {
+    const b = block('sable-manhua.json');
+    const at = b.prompt.indexOf('<sable_manhua>\n<img');
+    const sample = b.prompt.slice(at, b.prompt.indexOf('</sable_manhua>', at));
+    assert.ok(at > 0);
+    assert.match(sample, /"base":"\[base\]"/);
+    assert.match(sample, /"characters":\[\{"name"/);
+    assert.match(sample, /"bubbles":\[\]/);
+    assert.match(sample, /"aspect_ratio":"2:3"/);
+    assert.match(sample, /src="\[IMG:GEN\]"/);
+    assert.match(b.prompt, /stacked one under another/);
+    assert.match(b.prompt, /"Key panel"/);
+    assert.doesNotMatch(b.prompt, /Main frame|Focus frame|naicom/);
+    const tags = await parseImageTags(sample.replace('[base]', '1boy, 1girl, comic, 3 panels, a kitchen at night').replace(/\[Name\]/g, 'Mira').replace(/\[character prompt\]/g, 'girl, long dark hair'), { forceAll: true });
+    assert.equal(tags.length, 1);
+    assert.equal(tags[0].aspectRatio, '2:3');
 });
 
 test('the comic block returns a tag with a base, characters and no bubbles, as the comic code reads it', async () => {

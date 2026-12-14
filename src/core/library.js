@@ -18,6 +18,7 @@ export function blockFiles() {
     return [
         { id: 'picture', file: 'sable-picture.json', about: tr('готовый блок для ExtBlocks · одна картинка на ответ, любой сервис') },
         { id: 'comic', file: 'naicom_q.json', about: tr('готовый блок для ExtBlocks · тихая страница комикса, для NovelAI') },
+        { id: 'manhua', file: 'sable-manhua.json', about: tr('готовый блок для ExtBlocks · страница манхвы: панели сверху вниз, для NovelAI') },
     ];
 }
 
