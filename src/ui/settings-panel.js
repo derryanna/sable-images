@@ -265,7 +265,7 @@ function pictureCard(s, rows) {
         body.push(pick(tr('Вайбы'), vibesLabel({ vibes: s.novelaiVibes, off: s.novelaiVibesOff === true, serverNames: knownServerVibes(), house: HOUSE_VIBE_NAMES }), () => openVibesPicker(renderSettings)));
     }
     if (rows.refs) {
-        body.push(pick(tr('Референсы'), refsLabel({ count: nl.activeNaiPreciseRefs(s).length, portraits: s.novelaiPortraitRefs === true, paused: rows.refsPaused, cost: nl.NAI_REF_COST }), () => openRefsPicker(renderSettings), rows.refsPaused));
+        body.push(pick(tr('Референсы'), refsLabel({ count: nl.activeNaiPreciseRefs(s).length, portraits: s.novelaiPortraitRefs === true, paused: rows.refsPaused, cost: nl.NAI_REF_COST, proxy: rows.refsProxy }), () => openRefsPicker(renderSettings), rows.refsPaused));
     }
     if (rows.anlas) body.push(switchRow(tr('Разрешить платные картинки (Anlas)'), s.novelaiAllowAnlas === true, (v) => set('novelaiAllowAnlas', v)));
     if (rows.previous) {

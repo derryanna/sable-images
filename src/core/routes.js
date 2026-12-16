@@ -26,6 +26,8 @@ export const isNaiV5 = (model) => /^nai-diffusion-5/.test(String(model || ''));
 export const isNaiMedium = (model) => String(model || '') === 'nai-diffusion-5-full-medium';
 /** Precise Reference exists on V5 Full and V5 Curated only. */
 export const naiTakesRefs = (model) => isNaiV5(model) && !isNaiMedium(model);
+/** Reference pictures one V5 request carries. */
+export const NAI_PROXY_REF_MAX = 8;
 
 // How many reference pictures one request may carry. The numbers are the model makers' documented limits:
 //   Gemini image models (nano banana): 14 pictures per prompt (Google's image generation guide);
@@ -68,7 +70,9 @@ export function visibleRows(settings = {}) {
         negative: nai && !(via === 'naistera' && isNaiMedium(model)),
         vibes: account && isNai45(model),
         // The references row stays where the model takes them; with paid pictures off it reads «на паузе».
-        refs: account && naiTakesRefs(model),
+        refs: (account || (nai && via === 'proxy')) && naiTakesRefs(model),
+        // Through a proxy only the portraits and the worn clothes go: the row has one switch and no paid pause.
+        refsProxy: nai && via === 'proxy' && naiTakesRefs(model),
         refsPaused: account && naiTakesRefs(model) && settings.novelaiAllowAnlas !== true,
         anlas: account,
         // The previous picture of the chat as one more reference: only where loose pictures go with a request.
@@ -215,7 +219,11 @@ export function portraitRouteState(settings = {}, { plugin = null, cost = 5 } = 
     const api = settings.apiType;
     if (api === 'novelai') {
         const via = naiVia(settings);
-        if (via === 'proxy') return { code: 'textonly', text: tr('NovelAI через прокси рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.') };
+        if (via === 'proxy') {
+            if (!naiTakesRefs(settings.novelaiModel)) return { code: 'model', text: tr('Эта модель NovelAI портреты не берёт. Они уходят на V5 Full и V5 Curated: модель выбирается в «Картинке».') };
+            if (settings.novelaiPortraitRefs !== true) return { code: 'switch', text: tr('Отправка портретов выключена. Она включается в «Референсах».') };
+            return { code: 'ok', text: tr('Портреты уходят референсами NovelAI через прокси, если прокси их принимает: до {0} за картинку.', NAI_PROXY_REF_MAX) };
+        }
         if (via === 'naistera') return { code: 'textonly', text: tr('NovelAI через Naistera рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.') };
         if (!naiTakesRefs(settings.novelaiModel)) return { code: 'model', text: tr('Эта модель NovelAI портреты не берёт. Они уходят на V5 Full и V5 Curated: модель выбирается в «Картинке».') };
         if (plugin === false) return { code: 'plugin', text: tr('На сервере таверны нет плагина nai-vibe: без него NovelAI портреты не берёт.') };

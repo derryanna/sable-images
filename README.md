@@ -38,7 +38,7 @@ Turn on **ExtBlocks** in the panel if your pictures come from an ExtBlocks block
 ## What it can do
 
 - **Three services.** NovelAI (V5 and V4.5 models), any OpenAI-compatible image service (nano banana, GPT Image and others), Gemini.
-- **Three ways to NovelAI.** Your own account (the token is taken from the tavern, no key in the panel), a proxy, or Naistera.
+- **Three ways to NovelAI.** Your own account (the token is taken from the tavern, no key in the panel), a proxy, or Naistera. On V5 a proxy that passes NovelAI's own request format (`/ai/generate-image`) also gets the portraits and worn clothes as references.
 - **Rows only when they apply.** The panel shows a setting only if the chosen service and model can use it.
 - **Saved connections.** Keep several connections and switch between them. A key is used only for the service and address it was entered for.
 - **Styles and negatives** for NovelAI: a library with favourites and sorting, and a gallery of pictures inside the window: one scene drawn in every style, for the model you use. A tap tries a style on your next pictures, then you keep it or go back; your own choice is not touched meanwhile. The style's name is shown under each picture.
@@ -110,7 +110,7 @@ Built as a smaller replacement for [SLAY Images](https://github.com/wewwaistypin
 ## Что умеет
 
 - **Три сервиса.** NovelAI (V5 и V4.5), любой OpenAI-совместимый сервис картинок (банана, GPT Image и другие), Gemini.
-- **Три пути к NovelAI.** Свой аккаунт (токен берётся из таверны), прокси или Naistera.
+- **Три пути к NovelAI.** Свой аккаунт (токен берётся из таверны), прокси или Naistera. На V5 прокси, который пропускает родной формат NovelAI (`/ai/generate-image`), получает ещё и портреты с надетой одеждой как референсы.
 - **Только нужные строки.** Настройка видна, только если выбранный сервис и модель её понимают.
 - **Сохранённые подключения.** Несколько подключений и переключение между ними. Ключ уходит только на тот сервис и адрес, для которых его вписали.
 - **Стили и негативы** для NovelAI: библиотека с избранным и сортировкой и галерея картинок прямо в окне: одна сцена в каждом стиле, для вашей модели. Тап примеряет стиль на следующих картинках, потом его можно оставить или вернуться; ваш выбранный стиль при этом не меняется. Название стиля подписано под каждой картинкой.

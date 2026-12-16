@@ -91,7 +91,9 @@ test('S3: the row is there with paid pictures off and reads as paused', () => {
     assert.equal(visibleRows(account({ novelaiAllowAnlas: true })).refsPaused, false);
     assert.equal(visibleRows(account({ novelaiModel: NAI_MODEL_45 })).refs, false, 'a model that takes none has no row');
     assert.equal(visibleRows(account({ novelaiModel: NAI_MODEL_45 })).refsPaused, false);
-    assert.equal(visibleRows(account({ novelaiVia: 'proxy' })).refs, false);
+    assert.equal(visibleRows(account({ novelaiVia: 'proxy' })).refsPaused, false);
+    assert.match(refsLabel({ proxy: true, portraits: true }), /портреты/);
+    assert.doesNotMatch(refsLabel({ proxy: true, portraits: true }), /Anlas/);
     assert.match(refsLabel({ count: 2, portraits: true, paused: true }), /паузе/);
     assert.doesNotMatch(refsLabel({ count: 2, portraits: true, paused: true }), /Anlas/, 'paused: no price is quoted');
     assert.match(refsLabel({ count: 2, portraits: true, paused: false, cost: 5 }), /2.*портреты.*5 Anlas/);

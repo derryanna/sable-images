@@ -41,7 +41,11 @@ test('references are drawn only where they work', () => {
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiModel: 'nai-diffusion-5-curated' })).refs, true);
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiModel: 'nai-diffusion-5-full-medium' })).refs, false);
     assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiModel: 'nai-diffusion-4-5-full' })).refs, false);
-    assert.equal(visibleRows(nai({ novelaiAllowAnlas: true, novelaiVia: 'proxy' })).refs, false);
+    assert.equal(visibleRows(nai({ novelaiVia: 'proxy' })).refs, true, 'a proxy may carry portraits on V5');
+    assert.equal(visibleRows(nai({ novelaiVia: 'proxy' })).refsProxy, true);
+    assert.equal(visibleRows(nai({ novelaiVia: 'proxy' })).refsPaused, false, 'no paid pause there');
+    assert.equal(visibleRows(nai({ novelaiVia: 'proxy', novelaiModel: 'nai-diffusion-4-5-full' })).refs, false);
+    assert.equal(visibleRows(nai({ novelaiVia: 'naistera' })).refs, false);
     assert.equal(visibleRows({ apiType: 'openai', novelaiAllowAnlas: true }).refs, false);
 });
 

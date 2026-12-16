@@ -10,6 +10,7 @@ import { fetchServerVibes, fetchServerRefs, prepareRefFile, NAI_VIBE_API } from 
 import { upsertPreciseRef } from '../core/refs.js';
 import { uploadSummary } from '../core/check.js';
 import { tr } from '../core/i18n.js';
+import { naiVia } from '../core/routes.js';
 
 export { openEntryPicker } from './styles-window.js';
 export { openStyleTextPicker } from './text-styles-window.js';
@@ -97,6 +98,13 @@ export function openRefsPicker(onchange = () => {}) {
     const changed = () => { save(); onchange(); };
     const build = async (body, api) => {
         const s = getSettings();
+        // Through a proxy there is no list on the server: only the portraits and the worn clothes go, by one switch.
+        if (s.apiType === 'novelai' && naiVia(s) === 'proxy') {
+            body.append(
+                h('div', { class: 'sbi-row wide' }, h('span', {}, tr('Слать портреты и надетую одежду персонажей')), toggle(s.novelaiPortraitRefs === true, (on) => { s.novelaiPortraitRefs = on; changed(); }, tr('Слать портреты и надетую одежду персонажей'))),
+                h('p', { class: 'sbi-hint' }, tr('Портрет уходит, когда персонаж назван в блоке картинки. Квоту считает прокси. Если прокси референсы не принимает, картинка рисуется по тексту.')));
+            return;
+        }
         body.append(h('p', { class: 'sbi-hint' }, tr('Загружаю список…')));
         const server = await fetchServerRefs();
         body.replaceChildren();

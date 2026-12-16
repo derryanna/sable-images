@@ -12,6 +12,7 @@ import { characterRefs, naiPortraitSources, keepOnServer, portraitRows, portrait
 import { fullItem } from '../core/wardrobe.js';
 import { tr } from '../core/i18n.js';
 import { failure, serviceError } from '../core/failures.js';
+import { naiNativeRequest, naiNativeImage, NAI_NATIVE_PATH } from '../core/nai-native.js';
 
 export const NAI_VIBE_API = '/api/plugins/nai-vibe';
 export { NAISTERA_BASE };
@@ -245,8 +246,26 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     if (via === 'proxy') {
         const endpoint = normalizeApiEndpoint(String(settings.endpoint || '').trim().replace(/\/+$/, '').replace(/\/(images\/generations|chat\/completions)$/i, ''));
         if (!endpoint || !settings.apiKey) throw failure(tr('NovelAI через прокси: заполните адрес и ключ'), 'setup');
+        // Portraits and worn clothes go as Precise References through the proxy's native NovelAI address.
+        // A proxy without that address answers 404: the picture is then drawn from text as before.
+        const seen = new Map();
+        const takesRefs = !alone && nl.naiSupportsPreciseRefs(model);
+        const portraitRefs = takesRefs ? await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX, seen, { charName: cn, userName: un }) : [];
+        const native = portraitRefs.length ? naiNativeRequest(nc.buildNaiPluginBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed }), portraitRefs) : null;
+        const lost = alone ? '' : [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || (settings.novelaiPortraitRefs && !takesRefs)) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
+        if (lost) warnOnce(`proxy:${lost}`, tr(`Через прокси {0} не отправляются`, lost));
+        if (native) {
+            log('INFO', `NovelAI (proxy, native): model=${native.model}, ${width}x${height}, steps=${native.parameters.steps}, style=${styleLabel}, chars=${native.parameters.v4_prompt.caption.char_captions.length}, refs=${portraitRefs.length}`);
+            const response = await robustFetch(`${endpoint}${NAI_NATIVE_PATH}`, { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json', 'Accept': 'application/json' }), body: JSON.stringify(native) });
+            if (response.ok) {
+                const dataUrl = naiNativeImage(await response.json().catch(() => null));
+                if (!dataUrl) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
+                return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, portraits: portraitReport(rows, seen) };
+            }
+            if (response.status !== 404 && response.status !== 405) throw await failed(response, tr('NovelAI через прокси'), settings);
+            warnOnce('proxy:nonative', tr('Этот прокси не принимает референсы NovelAI: картинка рисуется по тексту'));
+        }
         const body = nc.buildNaiProxyBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed });
-        if (dropped) warnOnce(`proxy:${dropped}`, tr(`Через прокси {0} не отправляются`, dropped));
         log('INFO', `NovelAI (proxy): model=${body.model}, ${body.size}, steps=${body.steps}, style=${styleLabel}`);
         const response = await robustFetch(`${endpoint}/v1/images/generations`, { signal, method: 'POST', headers: buildAuthHeaders(settings.apiKey, { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
         if (!response.ok) throw await failed(response, tr('NovelAI через прокси'), settings);

@@ -6,7 +6,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Sable",
-    "version": "0.22.0",
+    "version": "0.23.0",
     "auto_update": true,
     "homePage": "https://github.com/derryanna/sable-images"
 }

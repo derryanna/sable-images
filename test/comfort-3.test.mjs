@@ -137,7 +137,11 @@ test('P2: the fold under a picture is the extension\'s own element for the page 
 
 test('P1: each connection says whether portraits go, and what to do when not', () => {
     const nai = (over) => ({ apiType: 'novelai', novelaiVia: 'account', novelaiModel: 'nai-diffusion-5-full', novelaiAllowAnlas: true, novelaiPortraitRefs: true, ...over });
-    assert.equal(portraitRouteState(nai({ novelaiVia: 'proxy' })).code, 'textonly');
+    assert.equal(portraitRouteState(nai({ novelaiVia: 'proxy' })).code, 'ok');
+    assert.doesNotMatch(portraitRouteState(nai({ novelaiVia: 'proxy', novelaiAllowAnlas: false })).text, /Anlas/, 'a proxy counts its own quota');
+    assert.equal(portraitRouteState(nai({ novelaiVia: 'proxy', novelaiAllowAnlas: false })).code, 'ok');
+    assert.equal(portraitRouteState(nai({ novelaiVia: 'proxy', novelaiPortraitRefs: false })).code, 'switch');
+    assert.equal(portraitRouteState(nai({ novelaiVia: 'proxy', novelaiModel: 'nai-diffusion-4-5-full' })).code, 'model');
     assert.equal(portraitRouteState(nai({ novelaiVia: 'naistera' })).code, 'textonly');
     assert.equal(portraitRouteState(nai({ novelaiModel: 'nai-diffusion-4-5-full' })).code, 'model');
     assert.equal(portraitRouteState(nai({ novelaiModel: 'nai-diffusion-5-full-medium' })).code, 'model');

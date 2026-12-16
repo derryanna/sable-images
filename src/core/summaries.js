@@ -76,7 +76,8 @@ export function vibesLabel({ vibes = [], off = false, serverNames = null, house 
 }
 
 /** The «Референсы» row: how many are on and what one costs, or that they wait for the paid-pictures switch. */
-export function refsLabel({ count = 0, portraits = false, paused = false, cost = 5 } = {}) {
+export function refsLabel({ count = 0, portraits = false, paused = false, cost = 5, proxy = false } = {}) {
+    if (proxy) return portraits ? tr('портреты и одежда') : tr('выключены');
     if (paused) return tr('на паузе · платные картинки выключены');
     return tr(`{0}{1} · {2} Anlas за штуку`, count ? tr(`{0} шт.`, count) : tr('нет'), portraits ? tr(' + портреты') : '', cost);
 }

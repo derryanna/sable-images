@@ -439,7 +439,6 @@ export const EN = Object.freeze({
     'Картинка на весь экран': 'Full-screen picture',
 
     // portraits: who is sent and why not (release 3)
-    'NovelAI через прокси рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.': 'NovelAI through a proxy draws from text only: portraits are not sent. They go from a NovelAI account on V5.',
     'NovelAI через Naistera рисует только по тексту: портреты не уходят. Они уходят с аккаунта NovelAI на V5.': 'NovelAI through Naistera draws from text only: portraits are not sent. They go from a NovelAI account on V5.',
     'Эта модель NovelAI портреты не берёт. Они уходят на V5 Full и V5 Curated: модель выбирается в «Картинке».': 'This NovelAI model takes no portraits. They go on V5 Full and V5 Curated: the model is chosen under "Picture".',
     'На сервере таверны нет плагина nai-vibe: без него NovelAI портреты не берёт.': 'The tavern server has no nai-vibe plugin: without it NovelAI takes no portraits.',
@@ -885,6 +884,11 @@ export const EN = Object.freeze({
     'NovelAI отбрасывает русские буквы: пишите внешность по-английски.': 'NovelAI drops Russian letters: write the look in English.',
     'Эти слова уходят в каждую картинку, где человек назван, буква в букву. Портрет и галочка «слать» на них не влияют.': 'These words go into every picture the person is named in, letter for letter. The portrait and its "send" tick do not change that.',
     'Очистить': 'Clear',
+    'Портреты уходят референсами NovelAI через прокси, если прокси их принимает: до {0} за картинку.': 'Portraits go as NovelAI references through the proxy, if the proxy takes them: up to {0} per picture.',
+    'портреты и одежда': 'portraits and clothes',
+    'выключены': 'off',
+    'Портрет уходит, когда персонаж назван в блоке картинки. Квоту считает прокси. Если прокси референсы не принимает, картинка рисуется по тексту.': 'A portrait goes when the character is named in the picture block. The proxy counts its own quota. If the proxy does not take references, the picture is drawn from text.',
+    'Этот прокси не принимает референсы NovelAI: картинка рисуется по тексту': 'This proxy does not take NovelAI references: the picture is drawn from text',
     'Лицо каждый раз немного другое?': 'The face is a little different every time?',
     'Модель каждый раз описывает внешность другими словами. В «Портретах» откройте «Внешность» у человека и впишите её один раз: эти слова пойдут в каждую картинку, где он назван. Портрет для этого не нужен, и это ничего не стоит.': 'The model describes the look in other words every time. In Portraits open "Look" under the person and type it once: these words go into every picture the person is named in. No portrait is needed for it and it costs nothing.',
 });
