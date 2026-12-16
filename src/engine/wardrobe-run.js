@@ -25,8 +25,9 @@ export function registerLookMacro() {
     const value = () => { try { return looksForBlock(openLooks()); } catch { return looksForBlock([]); } };
     try {
         const c = ctx();
-        if (typeof c.macros?.register === 'function') c.macros.register(LOOK_MACRO, { handler: value, description: 'Sable Images: the people whose look is fixed in Portraits.' });
-        else if (typeof c.registerMacro === 'function') c.registerMacro(LOOK_MACRO, value);
+        // The older call first: it reaches both of the tavern's macro engines, the newer one only its own.
+        if (typeof c.registerMacro === 'function') c.registerMacro(LOOK_MACRO, value, 'Sable Images: the people whose look is fixed in Portraits.');
+        else if (typeof c.macros?.register === 'function') c.macros.register(LOOK_MACRO, { handler: value, description: 'Sable Images: the people whose look is fixed in Portraits.' });
         else return;
         macroDone = true;
     } catch (e) { log('WARN', `fixed looks macro not registered: ${e.message}`); }
