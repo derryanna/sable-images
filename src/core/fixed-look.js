@@ -2,7 +2,7 @@
 // into every picture the person is named in, letter for letter. Pure.
 // The text does not depend on the row's picture or its «send» switch: those are about the portrait file.
 
-import { nameIsInPrompt, namesToFind, firstName } from './names.js';
+import { nameIsInPrompt, namesToFind, firstName, hasUsableName } from './names.js';
 
 export const LOOK_MAX = 600;
 export const LOOK_MACRO = 'sable_fixed_looks';
@@ -24,7 +24,9 @@ export function lookRows({ refs, charName = '', userName = '' } = {}) {
     const add = (slot, ref, fallback = '') => {
         const look = cleanLook(ref?.look);
         const find = namesToFind(ref?.name, fallback);
-        if (!look || !find) return;
+        // A row that can never be found in a picture (no name, or only the tavern's placeholder «User») is left out:
+        // otherwise a block would be told to skip a face that nothing then adds.
+        if (!look || !hasUsableName(find)) return;
         out.push({ slot, name: firstName(String(ref?.name || '').trim() || fallback), find, look });
     };
     add('char', refs?.charRef, charName);

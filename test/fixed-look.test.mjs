@@ -33,6 +33,11 @@ test('rows with a look: the empty ones and the nameless ones are left out; a row
     ]);
 });
 
+test('a row known only by a placeholder name of the tavern is left out: it could never be found in a picture', () => {
+    const r = { charRef: { name: '', look: 'x' }, userRef: { name: '', look: 'grey eyes' }, npcReferences: [] };
+    assert.deepEqual(lookRows({ refs: r, charName: 'Kai', userName: 'User' }).map(x => x.slot), ['char']);
+});
+
 test('a look goes only for the people named in the picture, by the same rule as portraits', () => {
     const named = (text) => looksNamed({ refs: refs(), lower: text.toLowerCase(), ...who }).map(r => r.name);
     // The hero's field is empty: any word of the card's name finds him.

@@ -180,11 +180,13 @@ function lookPart({ who, slot, ref, api, body }) {
     const open = lookOpen.has(ref), busy = lookBusy.has(ref);
     const start = h('span', {});
     const warn = h('div', { class: 'sbi-hint warn' }, tr('NovelAI отбрасывает русские буквы: пишите внешность по-английски.'));
+    const clear = h('button', { type: 'button', class: 'menu_button sbi-btn', onclick: () => { ref.look = ''; save(); updateOutfitInjection(); afterChange(); api.rerender(); } }, tr('Очистить'));
     const paint = () => {
         const text = cleanLook(ref.look);
         start.textContent = text || tr('пусто: внешность пишет модель');
         start.className = text ? '' : 'sbi-look-empty';
         warn.hidden = !(nai && hasCyrillic(ref.look));
+        clear.disabled = !text;
     };
     paint();
     const line = h('button', { type: 'button', class: 'menu_button sbi-btn full sbi-lookline', 'aria-expanded': open ? 'true' : 'false', 'aria-label': tr(`Внешность: {0}`, who),
@@ -213,7 +215,7 @@ function lookPart({ who, slot, ref, api, body }) {
         h('p', { class: 'sbi-hint' }, tr('Эти слова уходят в каждую картинку, где человек назван, буква в букву. Портрет и галочка «слать» на них не влияют.')),
         h('div', { class: 'sbi-lookacts' },
             card ? h('button', { type: 'button', class: 'menu_button sbi-btn', disabled: busy || !!noProfile, onclick: fromCard }, busy ? tr('Читаю карточку…') : tr('Взять из карточки')) : null,
-            h('button', { type: 'button', class: 'menu_button sbi-btn', disabled: !String(ref.look || '').trim(), onclick: () => { ref.look = ''; save(); updateOutfitInjection(); afterChange(); api.rerender(); } }, tr('Очистить'))),
+            clear),
         // Said before the tap: the card's text leaves the tavern for another service, and which one.
         !card ? null : noProfile ? h('p', { class: 'sbi-hint' }, tr(`«Взять из карточки» пишет слова за вас моделью чата. {0}`, noProfile))
             : h('p', { class: 'sbi-hint sbi-cardline' }, tr(`По нажатию описание из карточки уйдёт в профиль «{0}» (он выбран для описаний одежды), и модель вернёт короткие слова о внешности.`, describeProfileName(s))));
