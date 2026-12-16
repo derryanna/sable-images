@@ -6,7 +6,7 @@
     "user_message": false,
     "char_message": true,
     "template": "<sable_picture>\n...\n</sable_picture>\n",
-    "prompt": "Write the instruction for ONE picture of the latest moment of the roleplay. Return only the \"sable_picture\" block shown below, nothing before or after it.\n\nWHAT TO DESCRIBE\nFill \"prompt\" with short English phrases separated by commas, in this order:\n1. Who is in the picture: every visible person by name, then sex, hair, eyes and what they wear right now. Take the looks from the profiles; take the clothes and their current state from the chat.\n2. What each person is doing: pose, hands, expression, where they look.\n3. Where they are, the time of day and the light.\n\nRULES\n- One moment only: the one the last reply ends on. Describe only what can be seen.\n- Keep it under 80 words. No story, no thoughts, no dialogue.\n- \"style\" is the art style in a few words.\n- \"aspect_ratio\" is 2:3 for a standing person or a portrait, 3:2 for a wide scene, 1:1 otherwise.\n- No apostrophes, quotation marks, angle brackets, ampersands or line breaks inside the fields. Write \"Mira hand\", not a possessive form.\n\nUse this template and replace only the text in square brackets:\n<sable_picture>\n<img data-iig-instruction='{\"style\":\"[style]\",\"prompt\":\"[the picture]\",\"aspect_ratio\":\"2:3\"}' src=\"[IMG:GEN]\">\n</sable_picture>\n",
+    "prompt": "Write the instruction for ONE picture of the latest moment of the roleplay. Return only the \"sable_picture\" block shown below, nothing before or after it.\n\nWHAT TO DESCRIBE\nFill \"prompt\" with short English phrases separated by commas, in this order:\n1. Who is in the picture: every visible person by name, then sex, hair, eyes and what they wear right now. Take the looks from the profiles; take the clothes and their current state from the chat.\n2. What each person is doing: pose, hands, expression, where they look.\n3. Where they are, the time of day and the light.\n\nRULES\n- One moment only: the one the last reply ends on. Describe only what can be seen.\n- Keep it under 80 words. No story, no thoughts, no dialogue.\n- The profiles may be followed by a note \"People with a fixed look: ...\". Do not describe the hair, eyes, face, skin, age or build of the people named there: their look is added to the picture automatically. Write their name, sex, clothes, pose and expression.\n- \"style\" is the art style in a few words.\n- \"aspect_ratio\" is 2:3 for a standing person or a portrait, 3:2 for a wide scene, 1:1 otherwise.\n- No apostrophes, quotation marks, angle brackets, ampersands or line breaks inside the fields. Write \"Mira hand\", not a possessive form.\n\nUse this template and replace only the text in square brackets:\n<sable_picture>\n<img data-iig-instruction='{\"style\":\"[style]\",\"prompt\":\"[the picture]\",\"aspect_ratio\":\"2:3\"}' src=\"[IMG:GEN]\">\n</sable_picture>\n",
     "generation_pause": false,
     "period": 1,
     "keyword": "",
@@ -48,6 +48,14 @@
             "type": "text",
             "disabled": false,
             "text": "Appearance and profile of {{char}}. Use it for the looks of every person in the picture.\n{{description}}"
+        },
+        {
+            "id": "5d0c1b7e-2f64-4a55-9d1e-7a3c0e6b1f01",
+            "name": "fixed looks",
+            "role": "user",
+            "type": "text",
+            "disabled": false,
+            "text": "{{sable_fixed_looks}}"
         }
     ]
 }

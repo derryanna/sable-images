@@ -387,6 +387,14 @@ export function activeNaiNegativeEntry(settings, model) {
     return id ? findNaiEntry(settings, 'negatives', id) : null;
 }
 
+/** What to write under a picture: the name of the negative that really went into the request. */
+export function naiNegativeLabel(settings, model) {
+    const e = activeNaiNegativeEntry(settings, model);
+    if (e?.tryOn) return e.name;
+    if (settings?.naiActiveNegative === '') return tr('без негатива');
+    return e?.name || tr('Домашний');
+}
+
 /** Negative to send: active entry, '' when explicitly none, house constant when missing / broken. */
 export function activeNaiNegativeText(settings, model) {
     const e = activeNaiNegativeEntry(settings, model);

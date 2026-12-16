@@ -3,7 +3,7 @@
 import { ctx, log } from '../st/host.js';
 import { findPictureTag } from '../core/message.js';
 import { decodeAttributeEntities, pictureState } from '../core/tags.js';
-import { styleLabelFor } from '../core/captions.js';
+import { pictureCaption } from '../core/captions.js';
 import { instructionText } from '../core/viewer.js';
 import { openViewer } from '../ui/viewer.js';
 import { redrawPicture } from './process.js';
@@ -37,10 +37,9 @@ function viewerItems() {
     let meta = null;
     try { meta = ctx().chatMetadata; } catch { /* no chat open */ }
     return imgs.map((img, n) => {
-        const style = styleLabelFor(meta, img.getAttribute('src'));
         return {
             src: img.getAttribute('src'),
-            caption: style ? `🎨 ${style}` : '',
+            caption: pictureCaption(meta, img.getAttribute('src')),
             text: () => wordsOf(img),
             // The redrawn picture is a new element at the same place in the chat.
             redraw: async () => { await redrawPicture(img); return { items: viewerItems(), index: n }; },

@@ -24,6 +24,28 @@ export function styleLabelFor(meta, src) {
     return key ? String(meta?.[STYLE_META_KEY]?.[key] || '') : '';
 }
 
+// The name of the negative a picture was drawn with: { picture file name: name }, next to the style names.
+export const NEGATIVE_META_KEY = 'sable_image_negatives';
+
+export function rememberNegative(meta, path, label) {
+    const key = imageFileKey(path), text = String(label || '').trim();
+    if (!meta || typeof meta !== 'object' || !key || !text) return false;
+    const map = meta[NEGATIVE_META_KEY] && typeof meta[NEGATIVE_META_KEY] === 'object' ? meta[NEGATIVE_META_KEY] : (meta[NEGATIVE_META_KEY] = {});
+    map[key] = text.slice(0, 140);
+    return true;
+}
+
+export function negativeLabelFor(meta, src) {
+    const key = imageFileKey(src);
+    return key ? String(meta?.[NEGATIVE_META_KEY]?.[key] || '') : '';
+}
+
+/** The line under a picture: the style and, when known, the negative. '' when neither is. */
+export function pictureCaption(meta, src) {
+    const style = styleLabelFor(meta, src), negative = negativeLabelFor(meta, src);
+    return [style ? `\u{1F3A8} ${style}` : '', negative ? `\u{1F6AB} ${negative}` : ''].filter(Boolean).join(' \u00B7 ');
+}
+
 // Which portraits went with a picture: { picture file name: [[name, code], …] }, next to the style names.
 // Only names and short codes are kept (see PORTRAIT_CODES in refs.js).
 export const PORTRAITS_META_KEY = 'sable_image_portraits';

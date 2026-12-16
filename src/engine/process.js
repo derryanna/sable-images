@@ -4,7 +4,7 @@ import { ctx, getSettings, save, imageFolder, slayIsRunning, toast, log } from '
 import { saveGenerated, fileExists, FETCH_TIMEOUT } from '../st/files.js';
 import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagInMessageSource, replacePathInMessage, recordPathChange, addedRoots } from '../core/message.js';
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
-import { rememberStyle, styleLabelFor, rememberPortraits, portraitsFor } from '../core/captions.js';
+import { rememberStyle, rememberNegative, pictureCaption, rememberPortraits, portraitsFor } from '../core/captions.js';
 import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
 import { generateForTag, sceneNow } from './generate.js';
 import { h } from '../ui/dom.js';
@@ -196,7 +196,7 @@ async function drawTag(job, tag, slot, index) {
     try {
         const drawing = generateForTag(tag, { onStatus: (t) => { if (stopper.signal.aborted) throw stoppedNow(); slot.setLabel(t); }, messageId: job.messageId, scene: job.scene, signal: stopper.signal });
         drawing.catch(() => {});
-        const { dataUrl, styleLabel, portraits } = await Promise.race([drawing, stopped]);
+        const { dataUrl, styleLabel, negativeLabel, portraits } = await Promise.race([drawing, stopped]);
         // A picture that has arrived is kept: from here on there is nothing left to stop.
         slot.noCancel();
         slot.setLabel(tr('Сохраняю…'));
@@ -208,7 +208,8 @@ async function drawTag(job, tag, slot, index) {
         if (stillThere) try {
             const c = ctx();
             const styled = rememberStyle(c.chatMetadata, path, styleLabel), listed = rememberPortraits(c.chatMetadata, path, portraits);
-            if (styled || listed) (c.saveMetadataDebounced || c.saveMetadata)?.();
+            const named = rememberNegative(c.chatMetadata, path, negativeLabel);
+            if (styled || listed || named) (c.saveMetadataDebounced || c.saveMetadata)?.();
         } catch (e) { log('WARN', `style name not remembered: ${e.message}`); }
         else log('WARN', `picture ${index + 1}: its chat or message is no longer open; the file is saved, nothing is written into the open chat`);
         slot.stop();
@@ -340,11 +341,10 @@ export function redrawPicture(el) {
 function syncStyleCaption(wrap, img) {
     const next = wrap.nextElementSibling;
     let cap = next?.classList?.contains('sbi-stylecap') ? next : null;
-    let label = '';
-    try { label = styleLabelFor(ctx().chatMetadata, img.getAttribute('src')); } catch { /* no chat open */ }
-    if (!label) { cap?.remove(); cap = null; }
+    let text = '';
+    try { text = pictureCaption(ctx().chatMetadata, img.getAttribute('src')); } catch { /* no chat open */ }
+    if (!text) { cap?.remove(); cap = null; }
     else {
-        const text = `🎨 ${label}`;
         if (!cap) { cap = h('span', { class: 'sbi-stylecap' }); wrap.after(cap); }
         if (cap.textContent !== text) cap.textContent = text;
     }

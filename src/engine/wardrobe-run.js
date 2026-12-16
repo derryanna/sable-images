@@ -1,13 +1,36 @@
 // Wardrobe side effects: the note for the chat model, outfit descriptions, model lists.
 
-import { ctx, getSettings, charName, extraPeople, slayWardrobeIsActive, log, toast } from '../st/host.js';
+import { ctx, getSettings, charName, userName, extraPeople, slayWardrobeIsActive, log, toast } from '../st/host.js';
 import { outfitInjection, injectionDepth } from '../core/wardrobe.js';
 import { buildDescribeMessages, describeAnswerText, parseDescribeAnswer, customDescribePrompt } from '../core/describe.js';
 import { buildAuthHeaders, normalizeApiEndpoint, sortModelIds } from '../core/requests.js';
 import { buildAppearanceMessages, cleanAppearanceTags } from '../core/from-words.js';
+import { characterRefs } from '../core/refs.js';
+import { lookRows, lookInjection, looksForBlock, LOOK_MACRO } from '../core/fixed-look.js';
 import { tr } from '../core/i18n.js';
 
 const PROMPT_KEY = 'sable_images_outfit';
+const LOOK_KEY = 'sable_images_look';
+
+/** The rows of the open character that carry a fixed look. */
+const openLooks = () => lookRows({ refs: characterRefs(getSettings(), charName()), charName: charName(), userName: userName() });
+
+/**
+ * {{sable_fixed_looks}} for ExtBlocks blocks: who has a fixed look, so the block's model leaves those faces alone.
+ * Registered once; the value is read when a block is built.
+ */
+let macroDone = false;
+export function registerLookMacro() {
+    if (macroDone) return;
+    const value = () => { try { return looksForBlock(openLooks()); } catch { return looksForBlock([]); } };
+    try {
+        const c = ctx();
+        if (typeof c.macros?.register === 'function') c.macros.register(LOOK_MACRO, { handler: value, description: 'Sable Images: the people whose look is fixed in Portraits.' });
+        else if (typeof c.registerMacro === 'function') c.registerMacro(LOOK_MACRO, value);
+        else return;
+        macroDone = true;
+    } catch (e) { log('WARN', `fixed looks macro not registered: ${e.message}`); }
+}
 
 /** Keep the «currently wearing» note for the chat model in step with the wardrobe. */
 export function updateOutfitInjection() {
@@ -19,6 +42,8 @@ export function updateOutfitInjection() {
         const w = getSettings().wardrobe;
         const text = slayWardrobeIsActive(charName()) ? '' : outfitInjection(w, charName(), extraPeople());
         c.setExtensionPrompt(PROMPT_KEY, text, 1, injectionDepth(w));
+        // The fixed looks: with ExtBlocks the block's model is told through the macro, the chat model writes no pictures.
+        c.setExtensionPrompt(LOOK_KEY, getSettings().externalBlocks === true ? '' : lookInjection(openLooks()), 1, injectionDepth(w));
     } catch (e) { log('WARN', `outfit note not updated: ${e.message}`); }
 }
 

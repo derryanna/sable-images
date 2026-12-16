@@ -122,7 +122,9 @@ const context = {
     chatMetadata: {},
     saveChat: async () => {},
     // The «now wearing» note for the chat model, as it was last written.
-    setExtensionPrompt(key, text) { window.lastNote = text; },
+    setExtensionPrompt(key, text) { (window.notes ||= {})[key] = text; if (key === 'sable_images_outfit') window.lastNote = text; },
+    // Macros the extension registers (the fixed looks for ExtBlocks blocks): window.lookMacros.<name>() gives the value.
+    registerMacro(name, value) { (window.lookMacros ||= {})[name] = value; },
     POPUP_TYPE: { INPUT: 'input', CONFIRM: 'confirm' }, POPUP_RESULT: { AFFIRMATIVE: 1 },
     callGenericPopup: (title, type, value) => ask(title, value, type === 'input'),
     event_types: { APP_READY: 'app_ready', CHAT_CHANGED: 'chat_changed', GENERATION_STARTED: 'gen', CHARACTER_MESSAGE_RENDERED: 'rendered', MESSAGE_UPDATED: 'upd', MESSAGE_EDITED: 'edit', MESSAGE_SWIPED: 'swipe' },

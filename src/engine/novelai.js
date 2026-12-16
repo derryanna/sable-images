@@ -6,6 +6,7 @@ import * as nl from '../../nai-library.js';
 import { getSettings, save, headers, toast, log, charName, userName } from '../st/host.js';
 import { robustFetch, timedFetch, loadImage, refBase64, urlToDataUrl } from '../st/files.js';
 import { normalizeApiEndpoint, buildAuthHeaders, extractImageFromChatResponse, withOutfitPrefix, dressCharacters } from '../core/requests.js';
+import { fixCharacters, looksNamed } from '../core/fixed-look.js';
 import { naiVia, naisteraBaseFrom, naiRefsBlockedReason, naisteraAutoSize, NAISTERA_BASE } from '../core/routes.js';
 import { characterRefs, naiPortraitSources, keepOnServer, portraitRows, portraitReport, peopleOutfitTags } from '../core/refs.js';
 import { fullItem } from '../core/wardrobe.js';
@@ -184,7 +185,10 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     const alone = tag.standalone === true;
     const parsed = nc.parseNaiInstruction(source || { prompt: tag.prompt });
     // The clothes of the extra people named in the picture go into each one's own character prompt.
-    const instr = alone ? parsed : dressCharacters(parsed, peopleOutfitTags({ settings, refs: characterRefs(settings, cn), hay: naiHay(tag.prompt, parsed), charName: cn }));
+    const dressed = alone ? parsed : dressCharacters(parsed, peopleOutfitTags({ settings, refs: characterRefs(settings, cn), hay: naiHay(tag.prompt, parsed), charName: cn }));
+    // A fixed look typed into a person's row goes into that person's own part, the same words every time.
+    const fixed = alone ? [] : looksNamed({ refs: characterRefs(settings, cn), lower: naiHay(tag.prompt, parsed), charName: cn, userName: un });
+    const instr = fixCharacters(dressed, fixed);
     nl.ensureNaiLibrary(settings);
     const via = naiVia(settings);
     const viaPlugin = via === 'account' && await pluginAvailable();
@@ -211,6 +215,8 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     // `plain`: the person asked for the picture without their style.
     const styleTags = tag.plain === true ? '' : nl.activeNaiStyleTags(settings, model);
     const styleLabel = tag.plain === true ? '' : nl.naiStyleLabel(settings, model);
+    // The name of the negative that goes with this picture, for the line under it. A lone picture has no line.
+    const negativeLabel = alone ? '' : nl.naiNegativeLabel(settings, model);
     const quality = settings.novelaiQuality !== false;
     const common = { styleTags, styleSuffix: tag.plain === true ? '' : look.styleSuffix, negative, model, width, height, quality, steps: tier.steps, scale: (tag.plain === true ? null : nl.activeNaiStyleScale(settings, model)) ?? params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
     // What became of each portrait row. Through a proxy or Naistera none goes: every wanted one is reported as such.
@@ -233,7 +239,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         if (!response.ok) throw await failed(response, tr('NovelAI через Naistera'), settings);
         const result = await response.json();
         if (!result?.data_url) throw failure(tr('NovelAI через Naistera: в ответе нет картинки'), 'noimage');
-        return { dataUrl: await withBubbles(result.data_url, instr), styleLabel, portraits: notTaken };
+        return { dataUrl: await withBubbles(result.data_url, instr), styleLabel, negativeLabel, portraits: notTaken };
     }
 
     if (via === 'proxy') {
@@ -247,7 +253,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         const found = extractImageFromChatResponse(await response.json());
         if (!found) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
         const dataUrl = /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
-        return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, portraits: notTaken };
+        return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, portraits: notTaken };
     }
 
     // The own account.
@@ -274,7 +280,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         body.prompt = [body.prompt, ...body.characters.map(c => c.prompt)].join(', ');
         warnOnce('nochars', tr('Серверный плагин nai-vibe не установлен: персонажи склеены в один промпт'));
     }
-    log('INFO', `NovelAI (${viaPlugin ? 'nai-vibe' : 'ST'}): model=${model}${look.fromBlock ? ' (from block)' : ''}, ${width}x${height}, steps=${body.steps}, style=${styleLabel}, chars=${body.characters.length}, vibes=${body.vibes.length}, refs=${body.precise_refs?.length || 0}`);
+    log('INFO', `NovelAI (${viaPlugin ? 'nai-vibe' : 'ST'}): model=${model}${look.fromBlock ? ' (from block)' : ''}, ${width}x${height}, steps=${body.steps}, style=${styleLabel}, fixed looks=${fixed.length}, chars=${body.characters.length}, vibes=${body.vibes.length}, refs=${body.precise_refs?.length || 0}`);
     const response = await robustFetch(viaPlugin ? `${NAI_VIBE_API}/generate` : '/api/novelai/generate-image', { signal, method: 'POST', headers: headers(), body: JSON.stringify(body) });
     if (!response.ok) {
         if (!viaPlugin && response.status === 400) throw failure(tr('NovelAI: токен не найден в таверне. Вставьте его в API Connections → NovelAI и нажмите Connect.'), 'key');
@@ -282,5 +288,5 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     }
     const b64 = await response.text();
     if (!b64) throw failure(tr('NovelAI вернул пустой ответ'), 'noimage');
-    return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel, portraits: portraitsGo ? portraitReport(rows, seen) : notTaken };
+    return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel, negativeLabel, portraits: portraitsGo ? portraitReport(rows, seen) : notTaken };
 }

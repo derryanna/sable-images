@@ -7,6 +7,7 @@ import { characterRefs, planReferences, takeUsable, portraitRows, portraitReport
 import { previousPicturePaths } from '../core/message.js';
 import { jobSettings } from '../core/profiles.js';
 import { decodeNumericEntities } from '../core/names.js';
+import { lookPromptPrefix, looksNamed } from '../core/fixed-look.js';
 import { failure, serviceError } from '../core/failures.js';
 import { buildDescription, outfitPromptPrefix, npcWho, fullItem, partItems, collageGrid } from '../core/wardrobe.js';
 import {
@@ -209,7 +210,11 @@ export async function generateForTag(tag, { onStatus = null, messageId = null, s
         charInPrompt: planned.charInPrompt, userInPrompt: planned.userInPrompt,
         people: nai ? [] : planned.textPeople.map(p => ({ name: p.name, desc: buildDescription(settings.wardrobe, cn, npcWho(p.id)) })),
     });
+    // A fixed look typed into a person's row goes in front too, for those named in the picture. On NovelAI it is
+    // written into the person's own character part instead (generateNovelAI does it).
+    const lookPrefix = nai ? '' : lookPromptPrefix(looksNamed({ refs: refsSlots, lower: String(prompt).toLowerCase(), charName: cn, userName: un }));
     if (prefix) prompt = `${prefix}\n${prompt}`;
+    if (lookPrefix) prompt = `${lookPrefix}\n${prompt}`;
 
     // NovelAI takes no loose reference pictures (its Precise Reference path collects its own).
     const seen = new Map();

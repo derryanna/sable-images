@@ -12,7 +12,8 @@ import { saveLook, applyLook, undoLook } from '../core/looks.js';
 import { portraitRouteState } from '../core/routes.js';
 import { NAI_REF_COST } from '../../nai-library.js';
 import { pluginAvailable } from '../engine/novelai.js';
-import { updateOutfitInjection } from '../engine/wardrobe-run.js';
+import { updateOutfitInjection, appearanceFromCard, describeProblem, describeProfileName } from '../engine/wardrobe-run.js';
+import { cleanLook, hasCyrillic, LOOK_MAX } from '../core/fixed-look.js';
 import { forgetPerson, personHasThings } from '../core/wardrobe.js';
 import { refSrc, savePortrait, portraitDataUrl } from './portrait-files.js';
 import { openLooks, personTitle } from './looks-window.js';
@@ -164,6 +165,60 @@ function pickLook(ref, who, api, body) {
     });
 }
 
+// Rows whose «Внешность» box is open, and rows waiting for the card's words: both outlive a rebuild of the window.
+const lookOpen = new WeakSet(), lookBusy = new WeakSet();
+
+/**
+ * The fixed look of a row: a folded line with the start of the text, and under it the field. The words go into
+ * every picture the person is named in, with or without a portrait in the row.
+ * `card` = whose words «Взять из карточки» reads: the hero's card, my persona, nobody's for an extra person.
+ */
+function lookPart({ who, slot, ref, api, body }) {
+    const s = getSettings();
+    const nai = s.apiType === 'novelai';
+    const card = slot === 'char' ? cardText : slot === 'user' ? personaText : null;
+    const open = lookOpen.has(ref), busy = lookBusy.has(ref);
+    const start = h('span', {});
+    const warn = h('div', { class: 'sbi-hint warn' }, tr('NovelAI отбрасывает русские буквы: пишите внешность по-английски.'));
+    const paint = () => {
+        const text = cleanLook(ref.look);
+        start.textContent = text || tr('пусто: внешность пишет модель');
+        start.className = text ? '' : 'sbi-look-empty';
+        warn.hidden = !(nai && hasCyrillic(ref.look));
+    };
+    paint();
+    const line = h('button', { type: 'button', class: 'menu_button sbi-btn full sbi-lookline', 'aria-expanded': open ? 'true' : 'false', 'aria-label': tr(`Внешность: {0}`, who),
+        onclick: () => { if (open) lookOpen.delete(ref); else lookOpen.add(ref); api.rerender(); } }, h('b', {}, tr('Внешность')), start);
+    if (!open) return h('div', { class: 'sbi-look' }, line);
+
+    const noProfile = card ? describeProblem(s) : '';
+    const fromCard = async () => {
+        if (lookBusy.has(ref)) return;
+        const text = card?.() || '';
+        if (!text) { toast('info', tr('В карточке нет описания: напишите слова сами.'), 5000); return; }
+        lookBusy.add(ref); api.rerender();
+        const tags = await appearanceFromCard(text);
+        lookBusy.delete(ref);
+        if (tags) { ref.look = tags; save(); updateOutfitInjection(); afterChange(); }
+        if (body.isConnected) api.rerender();
+    };
+    return h('div', { class: 'sbi-look' }, line,
+        h('textarea', {
+            class: 'text_pole sbi-in sbi-lookarea', rows: 3, value: ref.look || '', maxLength: LOOK_MAX, placeholder: 'silver hair, grey eyes, scar over left eye', 'aria-label': tr(`Слова о внешности: {0}`, who), autocomplete: 'off',
+            oninput: (e) => { ref.look = e.target.value; save(); paint(); },
+            // The note for the chat model names the people with a look: it follows once the typing is done.
+            onchange: () => { updateOutfitInjection(); afterChange(); },
+        }),
+        warn,
+        h('p', { class: 'sbi-hint' }, tr('Эти слова уходят в каждую картинку, где человек назван, буква в букву. Портрет и галочка «слать» на них не влияют.')),
+        h('div', { class: 'sbi-lookacts' },
+            card ? h('button', { type: 'button', class: 'menu_button sbi-btn', disabled: busy || !!noProfile, onclick: fromCard }, busy ? tr('Читаю карточку…') : tr('Взять из карточки')) : null,
+            h('button', { type: 'button', class: 'menu_button sbi-btn', disabled: !String(ref.look || '').trim(), onclick: () => { ref.look = ''; save(); updateOutfitInjection(); afterChange(); api.rerender(); } }, tr('Очистить'))),
+        // Said before the tap: the card's text leaves the tavern for another service, and which one.
+        !card ? null : noProfile ? h('p', { class: 'sbi-hint' }, tr(`«Взять из карточки» пишет слова за вас моделью чата. {0}`, noProfile))
+            : h('p', { class: 'sbi-hint sbi-cardline' }, tr(`По нажатию описание из карточки уйдёт в профиль «{0}» (он выбран для описаний одежды), и модель вернёт короткие слова о внешности.`, describeProfileName(s))));
+}
+
 /**
  * One row. `slot` = 'char' | 'user' | 'npc'; `fallback` = the name used while the field is empty (the card's or the
  * persona's), '' for an extra person.
@@ -210,7 +265,8 @@ function personRow({ who, slot, ref, fallback = '', onRemove, api, body, hasThin
                 onchange: () => { if (slot === 'npc') updateOutfitInjection(); afterChange(); },
             }),
             nameless, tabless),
-        h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': tr(`Ещё: {0}`, who), onclick: (e) => openMenu(e.currentTarget, menu) }, '⋯'));
+        h('button', { type: 'button', class: 'menu_button sbi-btn ghost icon', 'aria-label': tr(`Ещё: {0}`, who), onclick: (e) => openMenu(e.currentTarget, menu) }, '⋯'),
+        lookPart({ who, slot, ref, api, body }));
 }
 
 /** Do portraits go out with the connection chosen now; when not, why and what to do next. */
@@ -267,7 +323,7 @@ export function openCharacters(onchange = null) {
         onclose: () => {
             // Rows that lost both name and picture are dropped when the window closes.
             const refs = characterRefs(getSettings(), charName());
-            refs.npcReferences = refs.npcReferences.filter(n => !(n?.fresh && !String(n.name || '').trim() && !hasPicture(n)));
+            refs.npcReferences = refs.npcReferences.filter(n => !(n?.fresh && !String(n.name || '').trim() && !hasPicture(n) && !cleanLook(n.look)));
             save(); updateOutfitInjection(); afterChange();
         },
     });

@@ -229,6 +229,13 @@
 .sbi .sbi-send { display: flex; align-items: center; gap: 6px; margin: 0; flex: none; cursor: pointer; }
 .sbi .sbi-send input { margin: 0; }
 .sbi-person .sbi-hint { padding-bottom: 0; }
+.sbi-look { grid-column: 1 / -1; min-width: 0; }
+.sbi .sbi-lookline { display: flex; gap: 8px; align-items: center; justify-content: flex-start; text-align: left; overflow: hidden; }
+.sbi-lookline > b { flex: none; font-weight: 600; }
+.sbi-lookline > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbi-lookline > .sbi-look-empty { opacity: .6; }
+.sbi .sbi-look textarea.sbi-lookarea { min-height: 64px; margin-top: 6px; }
+.sbi-lookacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .sbi-person [hidden], .sbi-routeline [hidden] { display: none; }
 .sbi-lookperson + .sbi-lookperson { padding-top: 8px; border-top: 1px solid var(--sbi-line); }
 .sbi-lookhead { display: flex; align-items: center; gap: 8px; min-height: var(--sbi-h); }

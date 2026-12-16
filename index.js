@@ -4,7 +4,7 @@ import { ctx, getSettings, takeImportedFlag, reimportFromSlay, toast, log, getLo
 import { mountSettings, renderSettings } from './src/ui/settings-panel.js';
 import { openWardrobe, setWardrobeListener, syncWandEntry } from './src/ui/wardrobe-window.js';
 import { openCharacters } from './src/ui/characters-window.js';
-import { updateOutfitInjection } from './src/engine/wardrobe-run.js';
+import { updateOutfitInjection, registerLookMacro } from './src/engine/wardrobe-run.js';
 import { onMessageRendered, addRedrawButton, addRedrawButtons, processMessage, watchChatPictures } from './src/engine/process.js';
 import { watchPictureTaps } from './src/engine/chat-viewer.js';
 import { tr } from './src/core/i18n.js';
@@ -22,6 +22,7 @@ function start() {
     getSettings();
     mountSettings();
     setWardrobeListener(renderSettings);
+    registerLookMacro();
     refresh();
     if (takeImportedFlag()) toast('info', tr('Настройки, гардероб и портреты перенесены из SLAY Images. В самом SLAY ничего не изменилось.'), 8000);
     log('INFO', 'loaded');

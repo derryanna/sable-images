@@ -876,4 +876,15 @@ export const EN = Object.freeze({
     'CFG стиля.': 'Style CFG.',
     'У стиля может быть свой CFG: поле «CFG стиля» в его карточке («Стили» → ⋯ → «Изменить»). Пока такой стиль включён или примеряется, картинка рисуется с ним, а общий CFG ждёт. Стили из галереи приносят свой CFG сами.': 'A style can have its own CFG: the "Style CFG" field in its card ("Styles" → ⋯ → "Edit"). While such a style is on or being tried, pictures are drawn with it and the general CFG waits. Styles from the gallery bring their CFG along.',
     'Один и тот же файл второй раз импортировать не нужно: ExtBlocks тогда заменяет или убирает уже стоящий блок вместе с вашими правками.': 'Do not import the same file a second time: ExtBlocks then replaces or removes the block that is already there, together with your changes.',
+
+    // a fixed look in the portrait row
+    'Внешность': 'Look',
+    'Внешность: {0}': 'Look: {0}',
+    'Слова о внешности: {0}': 'Words about the look: {0}',
+    'пусто: внешность пишет модель': 'empty: the model writes the look',
+    'NovelAI отбрасывает русские буквы: пишите внешность по-английски.': 'NovelAI drops Russian letters: write the look in English.',
+    'Эти слова уходят в каждую картинку, где человек назван, буква в букву. Портрет и галочка «слать» на них не влияют.': 'These words go into every picture the person is named in, letter for letter. The portrait and its "send" tick do not change that.',
+    'Очистить': 'Clear',
+    'Лицо каждый раз немного другое?': 'The face is a little different every time?',
+    'Модель каждый раз описывает внешность другими словами. В «Портретах» откройте «Внешность» у человека и впишите её один раз: эти слова пойдут в каждую картинку, где он назван. Портрет для этого не нужен, и это ничего не стоит.': 'The model describes the look in other words every time. In Portraits open "Look" under the person and type it once: these words go into every picture the person is named in. No portrait is needed for it and it costs nothing.',
 });
