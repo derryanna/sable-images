@@ -111,7 +111,14 @@ export function openWindow({ id, title, build, menu = null, onclose = null, acti
         help?.length ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost sbi-helpbtn', 'aria-label': tr('Что здесь'), title: tr('Что здесь'), 'aria-expanded': 'false', onclick: (e) => toggleHelp(e.currentTarget, help, helpMore) }, '?') : null,
         menu ? h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Ещё'), title: tr('Ещё'), onclick: (e) => openMenu(e.currentTarget, menu(api)) }, '⋯') : null,
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: () => api.close() }, '✕'));
-    const overlay = h('div', { class: 'sbi sbi-overlay', id, onclick: (e) => { if (e.target === overlay) api.close(); } },
+    // The dimmed part closes the window only when the press began there too: a text selection dragged out of a field
+    // and let go outside the window ends as a click on the dimmed part, and the window with its typed text would go.
+    let pressedOutside = false;
+    const overlay = h('div', {
+        class: 'sbi sbi-overlay', id,
+        onpointerdown: (e) => { pressedOutside = e.target === overlay; },
+        onclick: (e) => { if (e.target === overlay && pressedOutside) api.close(); pressedOutside = false; },
+    },
         h('div', { class: 'sbi-win', role: 'dialog', 'aria-label': title }, head, body));
     document.body.appendChild(keepDrawers(overlay));
     document.addEventListener('keydown', onKey);
