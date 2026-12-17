@@ -2,7 +2,7 @@
 // items = [{ src, caption, text, redraw }]: text is a string or a function that gives one (maybe later);
 // redraw, when given, draws the picture again and resolves to { items, index } to show afterwards.
 
-import { h } from './dom.js';
+import { h, keepDrawers } from './dom.js';
 import { clampView, zoomAt, toggleZoom, swipeStep, stepIndex, downloadName } from '../core/viewer.js';
 import { tr } from '../core/i18n.js';
 
@@ -155,7 +155,7 @@ export function openViewer({ items = [], index = 0 } = {}) {
     }
     closeOpen = close;
 
-    document.body.append(root);
+    document.body.append(keepDrawers(root));
     document.addEventListener('keydown', onKey, true);
     try { history.pushState({ ...(history.state || {}), sbiViewer: mark }, ''); pushed = true; window.addEventListener('popstate', onBack); } catch { /* no history here */ }
     show();

@@ -80,6 +80,15 @@ export function persistedSet(key, initial = []) {
 // ── windows ──
 
 /**
+ * The tavern closes its open drawers on any press outside them, and our windows sit on the page itself, outside the
+ * Extensions drawer: a tap in a window would close the panel it was opened from. The press stays inside our layer.
+ */
+export function keepDrawers(el) {
+    for (const type of ['mousedown', 'touchstart']) el.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+    return el;
+}
+
+/**
  * A window over the page: wardrobe, portraits, pickers. One per id.
  * build(body, api) fills it; api.close() closes it, api.rerender() runs build again.
  * `menu` = () => [{ label, onclick }] for the ⋯ button in the title row.
@@ -104,7 +113,7 @@ export function openWindow({ id, title, build, menu = null, onclose = null, acti
         h('button', { type: 'button', class: 'menu_button sbi-btn ghost', 'aria-label': tr('Закрыть'), title: tr('Закрыть'), onclick: () => api.close() }, '✕'));
     const overlay = h('div', { class: 'sbi sbi-overlay', id, onclick: (e) => { if (e.target === overlay) api.close(); } },
         h('div', { class: 'sbi-win', role: 'dialog', 'aria-label': title }, head, body));
-    document.body.appendChild(overlay);
+    document.body.appendChild(keepDrawers(overlay));
     document.addEventListener('keydown', onKey);
     build(body, api);
     return api;
@@ -132,7 +141,7 @@ export function openMenu(anchor, items) {
     const close = () => { menu.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc, true); };
     const outside = (e) => { if (!menu.contains(e.target)) close(); };
     const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    document.body.appendChild(menu);
+    document.body.appendChild(keepDrawers(menu));
     const r = anchor.getBoundingClientRect();
     const mw = menu.offsetWidth, mh = menu.offsetHeight;
     const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
