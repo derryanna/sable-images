@@ -182,6 +182,15 @@ export function instructionAttribute(fullMatch) {
     return attribute(fullMatch, 'data-iig-instruction')?.value || '';
 }
 
+/** The same tag with another instruction (an object): only the data-iig-instruction attribute changes. */
+export function withInstruction(fullMatch, data) {
+    const s = String(fullMatch || '');
+    const found = attribute(s, 'data-iig-instruction');
+    if (!found) return s;
+    const encoded = JSON.stringify(data).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+    return `${s.slice(0, found.start)}data-iig-instruction='${encoded}'${s.slice(found.end)}`;
+}
+
 /** The same tag with its src replaced (the real src attribute, whole; added when the tag has none). */
 export function withSrc(fullMatch, newSrc) {
     const s = String(fullMatch || '');

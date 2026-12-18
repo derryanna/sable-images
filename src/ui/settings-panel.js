@@ -2,13 +2,16 @@
 
 import * as nl from '../../nai-library.js';
 import { h, select, seg, row, switchRow, card, persistedSet, openMenu } from './dom.js';
-import { getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers } from '../st/host.js';
+import { ctx, getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers } from '../st/host.js';
 import { EXT_NAME, isKnownApiType, retryCount, retryDelaySeconds } from '../core/settings.js';
 import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, keyBinding, keyUsable, bindLegacyKey, rebindAfterAddress, addressProblem, KEY_MISMATCH_TEXT } from '../core/routes.js';
 import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, vibesLabel, refsLabel, SAMPLER_NAMES } from '../core/summaries.js';
 import { naiTokenVerdict, naisteraTokenVerdict, modelListVerdict, pluginLine, checkKey, nextStep } from '../core/check.js';
 import { helperBox, helperAgain, syncHelperStatus } from './helper.js';
 import { openLibrary } from './library-window.js';
+import { openDrawBlocks } from './draw-blocks-window.js';
+import { syncDrawBar } from './draw-bar.js';
+import { extBlocksOn } from '../core/draw-button.js';
 import { tryRowLabel } from '../core/style-pick.js';
 import { buildAuthHeaders } from '../core/requests.js';
 import { listProfiles, saveProfile, applyProfile, deleteProfile, defaultProfileName, textConnection } from '../core/profiles.js';
@@ -398,6 +401,10 @@ function dangerCard(s) {
     ], openCards);
 }
 
+/** «Кнопка «Нарисовать»»: which ExtBlocks blocks its menu shows. Only where ExtBlocks is installed and on. */
+const drawBlocksRow = () => (extBlocksOn(ctx().extensionSettings) ? h('button', { type: 'button', class: 'menu_button sbi-btn full', dataset: { drawblocks: 'open' }, onclick: () => openDrawBlocks() },
+    h('i', { class: 'fa-solid fa-image', 'aria-hidden': 'true' }), ' ', tr('Кнопка «Нарисовать»: блоки')) : null);
+
 /** «Библиотека»: short pages about the things people ask most. */
 const libraryRow = () => h('button', { type: 'button', class: 'menu_button sbi-btn full', dataset: { library: 'open' }, onclick: () => openLibrary() },
     h('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }), ' ', tr('Библиотека: короткие ответы'));
@@ -431,8 +438,10 @@ export function renderSettings() {
     };
     root.replaceChildren(...[helperBox(s, helper), top,
         slayIsRunning() ? h('p', { class: 'sbi-hint warn' }, tr('SLAY Images тоже включён, поэтому картинки сейчас рисует он. Оставьте включённым что-то одно.')) : null,
-        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), libraryRow(), helperAgain(s, helper)].filter(Boolean));
+        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), drawBlocksRow(), libraryRow(), helperAgain(s, helper)].filter(Boolean));
     if (focusIndex >= 0) root.querySelectorAll(FOCUSABLE)[focusIndex]?.focus({ preventScroll: true });
+    // «Включено» and the SLAY warning decide about the button under the last reply too.
+    syncDrawBar();
 }
 
 /**

@@ -130,6 +130,39 @@ const context = {
     event_types: { APP_READY: 'app_ready', CHAT_CHANGED: 'chat_changed', GENERATION_STARTED: 'gen', CHARACTER_MESSAGE_RENDERED: 'rendered', MESSAGE_UPDATED: 'upd', MESSAGE_EDITED: 'edit', MESSAGE_SWIPED: 'swipe' },
     eventSource: { on(e, f) { (handlers[e] ||= []).push(f); }, makeLast(e, f) { this.on(e, f); }, emit(e, ...a) { (handlers[e] || []).forEach(f => f(...a)); } },
 };
+// ?ext=1: a pretend ExtBlocks: four blocks that write a picture (switched off there), one that does not, and its
+// own «write this block» command. The answer lands in the last message after ?extms (700) ms; «broken» writes nothing.
+if (q.get('ext') === '1') {
+    const P = `Return <img data-iig-instruction='{…}' src="[IMG:GEN]">`;
+    store.ExtBlocks = { extblocks_is_enabled: true, active_set_idx: 0, sets: [{ name: 'Look', global_blocks: [
+        { name: 'novelka', disabled: true, background: true, prompt: P },
+        { name: 'naicom_q', disabled: true, background: true, prompt: P },
+        { name: 'sable_manhua', disabled: true, background: true, prompt: P },
+        { name: 'broken', disabled: true, background: false, prompt: P },
+        { name: 'sable_state', disabled: false, prompt: 'The state of every person.' }] }] };
+    const show = (i) => { const m = context.chat[i]; document.querySelector(`#chat .mes[mesid="${i}"] .mes_text`).innerHTML = m.extra?.display_text ?? m.mes; };
+    const display = (i) => { const m = context.chat[i]; if (m.extra?.extblocks) m.extra.display_text = `${m.mes}\n${m.extra.extblocks}`; else if (m.extra) delete m.extra.display_text; show(i); };
+    context.updateMessageBlock = (i) => show(i);
+    context.eventSource.removeListener = (e, f) => { handlers[e] = (handlers[e] || []).filter(x => x !== f); };
+    context.eventSource.on('upd', (i) => display(i));
+    window.extCommands = [];
+    context.executeSlashCommandsWithOptions = async (text) => {
+        window.extCommands.push(text);
+        const name = /name="([^"]+)"/.exec(text)?.[1];
+        if (!name || name === 'broken') return;
+        const i = context.chat.length - 1, m = context.chat[i];
+        const data = name === 'naicom_q' ? { base: '2girls, garden, comic', characters: [{ name: 'Mira', prompt: 'girl, silver hair' }, { name: 'Kit', prompt: 'boy, scar' }] }
+            : { style: 'soft', prompt: `Mira at the gate, by ${name}`, aspect_ratio: '2:3' };
+        const answer = `<${name}>\n<img data-iig-instruction='${JSON.stringify(data)}' src="[IMG:GEN]">\n</${name}>`;
+        setTimeout(() => {
+            context.eventSource.emit('/extblocks/generated', { blocks: answer, messageId: i });
+            m.extra ||= {};
+            const rest = String(m.extra.extblocks || '').split(/(?=<[a-z_]+>\n)/).filter(part => !part.startsWith(`<${name}>`)).join('').trim();
+            m.extra.extblocks = rest ? `${rest}\n${answer}` : answer;
+            display(i);
+        }, Number(q.get('extms') || 700));
+    };
+}
 window.SillyTavern = { getContext: () => context };
 window.toastr = Object.fromEntries(['info', 'success', 'warning', 'error'].map(k => [k, (text) => console.log(`toast ${k}: ${text}`)]));
 document.getElementById('chat').innerHTML = context.chat.map((m, i) => `<div class="mes" mesid="${i}"><div class="extraMesButtons"></div><div class="mes_text">${m.mes}</div></div>`).join('');

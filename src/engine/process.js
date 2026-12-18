@@ -271,8 +271,11 @@ function picturesOnScreen(mesEl) {
  * only = one picture: { el, src, instruction, nth } of the element that was clicked.
  * all = the message's own button: every picture on screen, found the way a picture's own button finds its
  * instruction, plus the stored instructions that have no picture on screen.
+ * blocks = read the message's ExtBlocks blocks whatever the panel's switch says, and now = no pause after the last
+ * draw: the «Нарисовать» button asked for this block itself. Resolves to 'busy' when nothing was started because the
+ * message is being drawn already, and to 'drawn' when pictures were tried.
  */
-export async function processMessage(messageId, { force = false, only = null, all = false } = {}) {
+export async function processMessage(messageId, { force = false, only = null, all = false, blocks = false, now = false } = {}) {
     const settings = getSettings();
     if (!settings.enabled || slayIsRunning()) return;
     // One picture's own button may run next to another picture's; the whole message waits for both.
@@ -280,7 +283,8 @@ export async function processMessage(messageId, { force = false, only = null, al
     // 'busy' tells a button's caller that nothing was started, so a tap never just vanishes.
     if (processing.has(lock) || processing.has(messageId)) return 'busy';
     if (!only && isBusy(messageId)) return 'busy';
-    if (!force && recent.has(messageId) && Date.now() - recent.get(messageId) < COOLDOWN_MS) return;
+    if (!force && !now && recent.has(messageId) && Date.now() - recent.get(messageId) < COOLDOWN_MS) return;
+    const externalBlocks = blocks || settings.externalBlocks === true;
     const c = ctx();
     const message = c.chat?.[messageId];
     if (!message || message.is_user) return;
@@ -297,8 +301,8 @@ export async function processMessage(messageId, { force = false, only = null, al
         const findMes = () => (only?.el?.isConnected ? only.el.closest('.mes') : null) || messageElement(messageId);
         let mesEl = all ? findMes() : null;
         const jobs = only ? (await findPictureTag(message, only)).map(tag => ({ tag, el: only.el }))
-            : all && mesEl ? (await collectPictureTags(message, picturesOnScreen(mesEl), { externalBlocks: settings.externalBlocks === true })).map(j => ({ tag: j.tag, el: j.picture?.el || null }))
-            : (await parseMessageImageTags(message, { externalBlocks: settings.externalBlocks === true, forceAll: force, fileExists: force ? null : fileExists })).map(tag => ({ tag, el: null }));
+            : all && mesEl ? (await collectPictureTags(message, picturesOnScreen(mesEl), { externalBlocks })).map(j => ({ tag: j.tag, el: j.picture?.el || null }))
+            : (await parseMessageImageTags(message, { externalBlocks, forceAll: force, fileExists: force ? null : fileExists })).map(tag => ({ tag, el: null }));
         if (!jobs.length) { if (only) toast('info', tr('У этой картинки нет инструкции')); else if (all) toast('info', tr('В этом сообщении нет картинок для перерисовки')); return; }
         mesEl ??= findMes();
         const textEl = mesEl?.querySelector('.mes_text');
@@ -311,6 +315,7 @@ export async function processMessage(messageId, { force = false, only = null, al
         // Every sign is put up before the first draw starts: a later lookup must not take an earlier picture's place.
         const slots = jobs.map(j => putSlot(mesEl, textEl, j.tag, j.el));
         await Promise.all(jobs.map((j, index) => drawTag(job, j.tag, slots[index], index)));
+        return 'drawn';
     } finally {
         if (started) {
             recent.set(messageId, Date.now());

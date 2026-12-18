@@ -349,3 +349,28 @@
 .sbi-blockfile-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .sbi-blockfile-name small { display: block; color: var(--sbi-dim); }
 .sbi .sbi-blockfile .sbi-hint { padding-bottom: 0; opacity: 1; }
+
+/* The «Нарисовать» button under the last reply: its menu, waiting line and the box with the block's words. */
+.sbi-drawbar { color: var(--sbi-text); margin: 6px 44px 2px 0; }
+.sbi-drawbar:empty { display: none; }
+.sbi-drawbar .sbi-ph { margin: 0; }
+.sbi .sbi-drawgo { display: inline-flex; align-items: center; gap: 6px; }
+.sbi-drawmenu { max-width: 340px; border: 1px solid var(--sbi-accent); border-radius: 10px; background: var(--sbi-field); overflow: hidden; }
+.sbi .sbi-drawmenu > button { display: block; width: 100%; min-height: 40px; margin: 0; padding: 6px 10px; border: 0; border-top: 1px solid var(--sbi-line); border-radius: 0; background: none; color: var(--sbi-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.sbi .sbi-drawmenu > button:first-child { border-top: 0; }
+.sbi .sbi-drawmenu > button.again { color: var(--sbi-accent); font-weight: 700; }
+.sbi .sbi-drawmenu > button:hover, .sbi .sbi-drawmenu > button:focus-visible { background: color-mix(in srgb, var(--sbi-text) 10%, transparent); outline: none; }
+.sbi-drawmenu > .sbi-hint { padding: 8px 10px; }
+.sbi-drawfoot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--sbi-line); }
+.sbi-drawprev { max-width: 430px; padding: 8px; border: 1px solid var(--sbi-line); border-radius: 10px; background: var(--sbi-field); }
+.sbi-drawprev .sbi-drawfoot { padding: 6px 0 0; border-top: 0; justify-content: flex-end; }
+.sbi-drawfield { display: block; margin: 0 0 6px; }
+.sbi .sbi-drawfield textarea.sbi-in { min-height: 84px; }
+.sbi .sbi-btn.sbi-main { box-shadow: inset 0 0 0 2px var(--sbi-accent); font-weight: 700; }
+.sbi-drawrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--sbi-line); }
+.sbi-drawrow:first-child { border-top: 0; }
+.sbi-drawrow > input[type="checkbox"] { flex: none; margin: 0; }
+.sbi-drawname { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.sbi-drawname small { display: block; color: var(--sbi-dim); }
+.sbi .sbi-drawrow > input.sbi-in { flex: 0 0 38%; width: 38%; }
+.mes.sbi-holding .mes_text img[data-iig-instruction][src^="[IMG:"], .mes.sbi-holding .mes_text .sbi-imgwrap:has(> img[src^="[IMG:"]) { display: none; }
