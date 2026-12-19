@@ -26,6 +26,7 @@ export function openDrawBlocks() {
             const blocks = on ? extBlocksList(c.extensionSettings, c.characterId !== undefined ? c.characters?.[c.characterId] : null) : [];
             const changed = () => { save(); onchange(); };
             body.append(
+                switchRow(tr('Кнопка «Нарисовать» под последним ответом'), cfg.on, (v) => { cfg.on = v; changed(); }),
                 switchRow(tr('Показывать описание перед рисованием'), cfg.preview, (v) => { cfg.preview = v; changed(); }),
                 h('p', { class: 'sbi-hint' }, tr('Блок написал описание, вы его видите и можете поправить или отменить. Картинка рисуется только после «Рисовать».')));
             if (!on) { body.append(h('p', { class: 'sbi-hint warn' }, tr('ExtBlocks не установлен или выключен: кнопке нечего запускать.'))); return; }

@@ -909,6 +909,7 @@ export const EN = Object.freeze({
     'В этой инструкции нет текста, который можно поправить.': 'This instruction has no text that can be changed.',
     'Рисовать': 'Draw it',
     'Блоки для кнопки': 'Blocks for the button',
+    'Кнопка «Нарисовать» под последним ответом': 'The "Draw" button under the last reply',
     'Кнопка «Нарисовать» стоит под последним ответом и рисует только по нажатию.': 'The "Draw" button sits under the last reply and draws only when tapped.',
     'В её меню ваши блоки из ExtBlocks. Блок пишет сам ExtBlocks, своим пресетом.': 'Its menu holds your own ExtBlocks blocks. ExtBlocks itself writes the block, with its own preset.',
     'Блок можно держать выключенным в ExtBlocks: кнопка запускает и выключенный.': 'A block may stay switched off in ExtBlocks: the button runs a switched-off block too.',

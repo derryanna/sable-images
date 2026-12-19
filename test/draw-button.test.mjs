@@ -82,7 +82,8 @@ test('the list is ExtBlocks\' own: the active set, the card\'s blocks first, onl
 test('the menu: ticks start on the blocks that write a picture, the person\'s own tick and name win, last time\'s block is first', () => {
     const blocks = core.extBlocksList({ ExtBlocks: SET });
     const cfg = core.drawButtonSettings({});
-    assert.deepEqual(cfg, { preview: false, last: '', blocks: {} });
+    assert.deepEqual(cfg, { on: true, preview: false, last: '', blocks: {} });
+    assert.equal(core.drawButtonSettings({ drawButton: { on: false } }).on, false, 'switched off stays off');
     assert.deepEqual(core.menuBlocks(blocks, cfg).map(b => b.label), ['novelka', 'naicom_q']);
     core.setBlockChoice(cfg, blocks[2], { label: '  Тихий комикс ' });
     core.setBlockChoice(cfg, blocks[1], { show: true });
@@ -94,7 +95,7 @@ test('the menu: ticks start on the blocks that write a picture, the person\'s ow
     core.setBlockChoice(cfg, blocks[1], { show: false });
     core.setBlockChoice(cfg, blocks[2], { label: '' });
     assert.deepEqual(cfg.blocks, {});
-    assert.deepEqual(core.drawButtonSettings({ drawButton: { preview: 'yes', blocks: [] } }), { preview: false, last: '', blocks: {} });
+    assert.deepEqual(core.drawButtonSettings({ drawButton: { preview: 'yes', blocks: [] } }), { on: true, preview: false, last: '', blocks: {} });
 });
 
 test('a block is asked for with ExtBlocks\' own command, and only by a name that is one plain word', () => {

@@ -43,6 +43,8 @@ export function extBlocksList(store, card = null) {
 export function drawButtonSettings(settings) {
     if (!settings.drawButton || typeof settings.drawButton !== 'object') settings.drawButton = {};
     const d = settings.drawButton;
+    // The button itself: on until the person switches it off in the blocks window.
+    if (typeof d.on !== 'boolean') d.on = true;
     if (typeof d.preview !== 'boolean') d.preview = false;
     if (typeof d.last !== 'string') d.last = '';
     if (!d.blocks || typeof d.blocks !== 'object' || Array.isArray(d.blocks)) d.blocks = {};

@@ -109,8 +109,8 @@ function build(at) {
 }
 
 /**
- * Put the bar under the last reply, or take it away: it is there when ExtBlocks is on, has at least one block ticked
- * for the menu, pictures are on, and the last message is the character's. Safe to call any number of times.
+ * Put the bar under the last reply, or take it away: it is there when the person has not switched it off, ExtBlocks is
+ * on and has at least one block ticked for the menu, pictures are on, and the last message is the character's. Safe to call any number of times.
  */
 export function syncDrawBar() {
     const c = ctx();
@@ -127,7 +127,7 @@ export function syncDrawBar() {
     }
     const s = getSettings();
     const wanted = mesEl && !message.is_user && !message.is_system && s.enabled && !slayIsRunning()
-        && (state.stage !== 'idle' || menuBlocks(buttonBlocks(), drawButtonSettings(s)).length > 0);
+        && drawButtonSettings(s).on && (state.stage !== 'idle' || menuBlocks(buttonBlocks(), drawButtonSettings(s)).length > 0);
     let bar = mesEl?.querySelector(`.${BAR}`);
     // While the block's words are being read, its picture has no file yet: the empty frame is kept out of sight.
     for (const el of document.querySelectorAll('#chat .mes.sbi-holding')) if (el !== mesEl || state.stage !== 'preview') el.classList.remove('sbi-holding');
