@@ -35,6 +35,15 @@ export function isLiveImagePath(src) {
     return s.startsWith('/') && s.length > 5 && !s.includes('error.svg') && !s.includes('[IMG:');
 }
 
+/**
+ * A src inside the tavern's own picture folder. Only such a file is looked for on the server when a message is shown:
+ * the text of a message or a card can name any address, and asking it would tell that host who is reading.
+ */
+export function isOwnPicturePath(src) {
+    const s = String(src || '');
+    return /^\/user\/images\/[^/]/i.test(s) && !/[\\\t\r\n]/.test(s) && !/\/(?:\.|%2e){1,2}(?:[/?#]|$)/i.test(s);
+}
+
 /** What a picture's src says about it: 'error' (a failed draw), 'pending' (never drawn), 'live' (a saved file) or 'other'. */
 export function pictureState(src, markedAsError = false) {
     const s = String(src || '');
@@ -108,7 +117,7 @@ function tagFromData(data, extra) {
  * @param {string} text
  * @param {{ forceAll?: boolean, fileExists?: (path: string) => Promise<boolean> }} options
  *   forceAll: return every instruction (regenerate). fileExists: when given, an instruction whose
- *   src points at a missing file is returned too.
+ *   src points at a missing file of the tavern's own picture folder is returned too; no other address is asked.
  */
 export async function parseImageTags(text, options = {}) {
     const { forceAll = false, fileExists = null } = options;
@@ -147,7 +156,7 @@ export async function parseImageTags(text, options = {}) {
         if (forceAll) needs = true;
         else if (hasError) needs = false;
         else if (hasMarker || !srcValue) needs = true;
-        else if (hasPath && fileExists) needs = !(await fileExists(srcValue));
+        else if (fileExists && isOwnPicturePath(srcValue)) needs =!(await fileExists(srcValue));
         if (!needs) { pos = mediaEnd; continue; }
 
         try {
