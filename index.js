@@ -1,7 +1,8 @@
 // Sable Images: entry point. Only wiring lives here; the logic is in src/.
 
 import { ctx, getSettings, findAccount,takeImportedFlag, reimportFromSlay, toast, log, getLog } from './src/st/host.js';
-import { mountSettings, renderSettings } from './src/ui/settings-panel.js';
+import { mountSettings, renderSettings, syncDrawnLine } from './src/ui/settings-panel.js';
+import { setDrawnListener } from './src/engine/generate.js';
 import { openWardrobe, setWardrobeListener, syncWandEntry } from './src/ui/wardrobe-window.js';
 import { openCharacters } from './src/ui/characters-window.js';
 import { updateOutfitInjection, registerLookMacro } from './src/engine/wardrobe-run.js';
@@ -26,6 +27,7 @@ function start() {
     mountSettings();
     setWardrobeListener(renderSettings);
     setDrawBlocksListener(syncDrawBar);
+    setDrawnListener(syncDrawnLine);
     registerLookMacro();
     refresh();
     if (takeImportedFlag()) toast('info', tr('Настройки, гардероб и портреты перенесены из SLAY Images. В самом SLAY ничего не изменилось.'), 8000);

@@ -6,6 +6,7 @@ import { connectionProblem, bindLegacyKey } from '../core/routes.js';
 import { characterRefs, planReferences, takeUsable, portraitRows, portraitReport, wantsPrevious } from '../core/refs.js';
 import { previousPicturePaths } from '../core/message.js';
 import { jobSettings } from '../core/profiles.js';
+import { countDrawn } from '../core/drawn.js';
 import { decodeNumericEntities } from '../core/names.js';
 import { lookPromptPrefix, looksNamed } from '../core/fixed-look.js';
 import { failure, serviceError } from '../core/failures.js';
@@ -173,9 +174,21 @@ export async function generateStandalone(tag, settings, { onStatus = null } = {}
     // One tap is one request, whatever the panel's retry setting says: the person pays per request, and
     // «Нарисовать ещё» is the retry.
     onStatus?.(tr('Рисую…'));
-    if (settings.apiType === 'novelai') return (await generateNovelAI({ ...tag, standalone: true }, settings)).dataUrl;
+    if (settings.apiType === 'novelai') return noteDrawn((await generateNovelAI({ ...tag, standalone: true }, settings)).dataUrl);
     const job = { prompt: tag.prompt, style: settings.slayStyle || '', refs: [], tag };
-    return settings.apiType === 'gemini' ? await generateGemini(settings, job) : await generateOpenAI(settings, job);
+    return noteDrawn(settings.apiType === 'gemini' ? await generateGemini(settings, job) : await generateOpenAI(settings, job));
+}
+
+let onDrawn = () => {};
+/** The panel's line «Нарисовано сегодня» follows the count. */
+export const setDrawnListener = (fn) => { onDrawn = fn; };
+
+/** A picture came back from the service: it was paid for, whether or not it is kept. */
+function noteDrawn(result) {
+    countDrawn(getSettings());
+    save();
+    onDrawn();
+    return result;
 }
 
 /** The settings a draw works with, as they are now. Pictures of one reply that wait for their turn share one copy. */
@@ -233,11 +246,11 @@ export async function generateForTag(tag, { onStatus = null, messageId = null, s
     }
     log('INFO', `mentions: char=${planned.charInPrompt}, user=${planned.userInPrompt}, extra people dressed=${planned.textPeople.length}; refs loaded=${refs.length}/${planned.max}`);
 
-    return await withRetries(settings, onStatus, async () => {
+    return noteDrawn(await withRetries(settings, onStatus, async () => {
         if (settings.apiType === 'novelai') return await generateNovelAI({ ...tag, prompt, outfitPrefix: prefix }, settings, scene, signal);
         const dataUrl = settings.apiType === 'gemini'
             ? await generateGemini(settings, { prompt, style, refs, tag, signal })
             : await generateOpenAI(settings, { prompt, style, refs, tag, signal });
         return { dataUrl, styleLabel: settings.slayStyleName || '', portraits: portraitReport(rows, takesRefs ? seen : null) };
-    });
+    }));
 }

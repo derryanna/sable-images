@@ -65,6 +65,9 @@ export const DEFAULTS = Object.freeze({
     textStyleActive: '',
     // A picture was drawn at least once: the newcomer's next-step line is no longer shown.
     drewOnce: false,
+    // «Нарисовано сегодня»: the day and how many pictures arrived on it (see drawn.js).
+    drawnDay: '',
+    drawnCount: 0,
     // The first-start helper: '' = shown until the first picture, 'off' = closed by the person, 'on' = asked for again.
     helper: '',
     // NovelAI (names shared with nai-library.js)

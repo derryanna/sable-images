@@ -13,6 +13,7 @@ import { openLibrary } from './library-window.js';
 import { openDrawBlocks } from './draw-blocks-window.js';
 import { syncDrawBar } from './draw-bar.js';
 import { extBlocksOn } from '../core/draw-button.js';
+import { drawnToday } from '../core/drawn.js';
 import { tryRowLabel } from '../core/style-pick.js';
 import { buildAuthHeaders } from '../core/requests.js';
 import { listProfiles, saveProfile, applyProfile, deleteProfile, defaultProfileName, textConnection } from '../core/profiles.js';
@@ -410,6 +411,14 @@ const drawBlocksRow = () => (extBlocksOn(ctx().extensionSettings) ? h('button', 
 const libraryRow = () => h('button', { type: 'button', class: 'menu_button sbi-btn full', dataset: { library: 'open' }, onclick: () => openLibrary() },
     h('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }), ' ', tr('Библиотека: короткие ответы'));
 
+const drawnText = () => tr('Нарисовано сегодня: {0}', drawnToday(getSettings()));
+
+/** The count alone is brought up to date after a picture: a rebuild of the panel would interrupt someone typing in it. */
+export function syncDrawnLine() {
+    const line = root?.querySelector('.sbi-drawn');
+    if (line) line.textContent = drawnText();
+}
+
 /** «Скопировать журнал»: what the console call `sableImages.log()` gives, for someone who asks for help. Keys are cut out when a line is kept. */
 async function copyLog() {
     const text = getLog();
@@ -446,7 +455,7 @@ export function renderSettings() {
             conn?.querySelector('select, input')?.focus({ preventScroll: true });
         },
     };
-    root.replaceChildren(...[helperBox(s, helper), top,
+    root.replaceChildren(...[helperBox(s, helper), top, h('p', { class: 'sbi-hint sbi-drawn' }, drawnText()),
         slayIsRunning() ? h('p', { class: 'sbi-hint warn' }, tr('SLAY Images тоже включён, поэтому картинки сейчас рисует он. Оставьте включённым что-то одно.')) : null,
         connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), drawBlocksRow(), libraryRow(), logRow(), helperAgain(s, helper)].filter(Boolean));
     if (focusIndex >= 0) root.querySelectorAll(FOCUSABLE)[focusIndex]?.focus({ preventScroll: true });

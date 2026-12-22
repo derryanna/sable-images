@@ -63,6 +63,7 @@ globalThis.SillyTavern = { getContext: () => context };
 
 const { SETTINGS_KEY } = await import('../src/core/settings.js');
 const host = await import('../src/st/host.js');
+const { drawnToday } = await import('../src/core/drawn.js');
 const { processMessage } = await import('../src/engine/process.js');
 
 const tag = (prompt) => `<img data-iig-instruction='${JSON.stringify({ style: 's', prompt })}' src="[IMG:GEN]">`;
@@ -106,6 +107,7 @@ test('the pictures of one reply are drawn one after another, each sign says whic
     waiting[2].ok();
     assert.equal(await run, 'drawn');
     assert.equal((message.mes.match(/\/user\/images\/Rin\//g) || []).length, 2);
+    assert.equal(drawnToday(host.getSettings()), 2, 'two arrived, the failed one does not count');
 });
 
 test('a single picture has no number on its sign', async () => {

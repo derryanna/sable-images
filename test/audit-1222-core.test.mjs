@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseImageTags, isOwnPicturePath } from '../src/core/tags.js';
 
 import * as nl from '../nai-library.js';
+import { countDrawn, drawnToday } from '../src/core/drawn.js';
 
 // ── importing a style file never replaces an own entry unasked ──
 
@@ -67,4 +68,18 @@ test('a missing file of the picture folder is still drawn again, whatever the fo
         assert.equal((await parseImageTags(tag('a cat', src), { fileExists: async () => false })).length, 1, src);
         assert.equal((await parseImageTags(tag('a cat', src), { fileExists: async () => true })).length, 0, src);
     }
+});
+
+// ── «drawn today» ──
+
+test('the count of today\'s pictures starts again with a new day and survives nonsense', () => {
+    const s = {};
+    const evening = new Date(2026, 11, 22, 23, 59), night = new Date(2026, 11, 23, 0, 1);
+    assert.equal(drawnToday(s, evening), 0);
+    assert.equal(countDrawn(s, evening), 1);
+    assert.equal(countDrawn(s, evening), 2);
+    assert.equal(drawnToday(s, evening), 2);
+    assert.equal(drawnToday(s, night), 0);
+    assert.equal(countDrawn(s, night), 1);
+    assert.equal(drawnToday({ ...s, drawnCount: 'many' }, night), 0);
 });

@@ -863,6 +863,7 @@ export const EN = Object.freeze({
     'Показать как': 'Show me how',
     'Библиотека': 'Library',
     'К списку страниц': 'Back to the list of pages',
+    'Нарисовано сегодня: {0}': 'Drawn today: {0}',
     'Скопировать журнал': 'Copy log',
     'Журнал скопирован: его можно вставить в сообщение тому, кто помогает.': 'Log copied: you can paste it into a message to whoever is helping you.',
     'Скопируйте журнал отсюда:': 'Copy the log from here:',
