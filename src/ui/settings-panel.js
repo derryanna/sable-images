@@ -2,7 +2,8 @@
 
 import * as nl from '../../nai-library.js';
 import { h, select, seg, row, switchRow, card, persistedSet, openMenu } from './dom.js';
-import { ctx, getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers } from '../st/host.js';
+import { ctx, getSettings, save, toast, askText, confirmBox, charName, userName, slayIsRunning, headers, getLog } from '../st/host.js';
+import { copyText } from '../st/files.js';
 import { EXT_NAME, isKnownApiType, retryCount, retryDelaySeconds } from '../core/settings.js';
 import { visibleRows, naiVia, NAI_MODELS, NAI_ROUTES, API_NAMES, isNaiMedium, keyBinding, keyUsable, bindLegacyKey, rebindAfterAddress, addressProblem, KEY_MISMATCH_TEXT } from '../core/routes.js';
 import { connectionSummary, pictureSummary, fineSummary, wardrobeSummary, charactersSummary, vibesLabel, refsLabel, SAMPLER_NAMES } from '../core/summaries.js';
@@ -409,6 +410,15 @@ const drawBlocksRow = () => (extBlocksOn(ctx().extensionSettings) ? h('button', 
 const libraryRow = () => h('button', { type: 'button', class: 'menu_button sbi-btn full', dataset: { library: 'open' }, onclick: () => openLibrary() },
     h('i', { class: 'fa-solid fa-book-open', 'aria-hidden': 'true' }), ' ', tr('Библиотека: короткие ответы'));
 
+/** «Скопировать журнал»: what the console call `sableImages.log()` gives, for someone who asks for help. Keys are cut out when a line is kept. */
+async function copyLog() {
+    const text = getLog();
+    if (await copyText(text)) toast('success', tr('Журнал скопирован: его можно вставить в сообщение тому, кто помогает.'), 4000);
+    else await askText(tr('Скопируйте журнал отсюда:'), text, { rows: 10 });
+}
+const logRow = () => h('button', { type: 'button', class: 'menu_button sbi-btn full', dataset: { log: 'copy' }, onclick: copyLog },
+    h('i', { class: 'fa-solid fa-copy', 'aria-hidden': 'true' }), ' ', tr('Скопировать журнал'));
+
 export function renderSettings() {
     if (!root) return;
     const s = getSettings();
@@ -438,7 +448,7 @@ export function renderSettings() {
     };
     root.replaceChildren(...[helperBox(s, helper), top,
         slayIsRunning() ? h('p', { class: 'sbi-hint warn' }, tr('SLAY Images тоже включён, поэтому картинки сейчас рисует он. Оставьте включённым что-то одно.')) : null,
-        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), drawBlocksRow(), libraryRow(), helperAgain(s, helper)].filter(Boolean));
+        connectionCard(s, rows), pictureCard(s, rows), fineCard(s, rows), wardrobeCard(s), charactersCard(s), dangerCard(s), languageRow(), drawBlocksRow(), libraryRow(), logRow(), helperAgain(s, helper)].filter(Boolean));
     if (focusIndex >= 0) root.querySelectorAll(FOCUSABLE)[focusIndex]?.focus({ preventScroll: true });
     // «Включено» and the SLAY warning decide about the button under the last reply too.
     syncDrawBar();
