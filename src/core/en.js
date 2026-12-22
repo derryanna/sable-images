@@ -114,6 +114,8 @@ export const EN = Object.freeze({
     'В ответе Gemini нет картинки': 'No picture in the Gemini answer',
     'Рисую (повтор {0}/{1})…': 'Drawing (retry {0}/{1})…',
     'Рисую…': 'Drawing…',
+    '{0} из {1}': '{0} of {1}',
+    'ждёт очереди': 'waiting its turn',
     'Повтор через {0} с…': 'Retry in {0} s…',
 
     // src/engine/novelai.js

@@ -178,19 +178,23 @@ export async function generateStandalone(tag, settings, { onStatus = null } = {}
     return settings.apiType === 'gemini' ? await generateGemini(settings, job) : await generateOpenAI(settings, job);
 }
 
+/** The settings a draw works with, as they are now. Pictures of one reply that wait for their turn share one copy. */
+export function drawSettings() {
+    const live = getSettings();
+    if (bindLegacyKey(live)) save();
+    return jobSettings(live);
+}
+
 /**
  * Draw the picture for one parsed instruction. Returns { dataUrl, styleLabel, portraits }:
  * `portraits` = what became of each portrait row in this request ([{ name, code }], see portraitReport).
  * onStatus(text) reports progress for the placeholder. `messageId` = the message the picture belongs to
  * (where «the previous picture of the chat» is counted from). `scene` = what the caller took from the chat when
- * the draw started (see sceneNow); without it, it is taken here, before the first wait.
+ * the draw started (see sceneNow); without it, it is taken here, before the first wait. The same for `settings`:
+ * everything this job reads comes from a copy (see drawSettings), so a profile switch while portraits load or
+ * while the picture waits for its turn does not send this prompt and these pictures to the newly chosen service.
  */
-export async function generateForTag(tag, { onStatus = null, messageId = null, scene = sceneNow(messageId), signal = null } = {}) {
-    const live = getSettings();
-    if (bindLegacyKey(live)) save();
-    // Everything this job reads comes from a copy taken now: a profile switch while portraits load must not
-    // send this prompt and these pictures to the newly chosen service.
-    const settings = jobSettings(live);
+export async function generateForTag(tag, { onStatus = null, messageId = null, scene = sceneNow(messageId), settings = drawSettings(), signal = null } = {}) {
     const problem = connectionProblem(settings);
     if (problem) throw failure(problem, 'setup');
 

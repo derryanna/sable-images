@@ -6,7 +6,7 @@ import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagIn
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
 import { rememberStyle, rememberNegative, pictureCaption, rememberPortraits, portraitsFor } from '../core/captions.js';
 import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
-import { generateForTag, sceneNow } from './generate.js';
+import { generateForTag, sceneNow, drawSettings } from './generate.js';
 import { h } from '../ui/dom.js';
 import { cat } from '../ui/cat.js';
 import { tr } from '../core/i18n.js';
@@ -30,15 +30,19 @@ function loadingPlaceholder(over = false) {
     const stopButton = h('button', { type: 'button', class: 'menu_button sbi-btn sbi-ph-stop', title: tr('Остановить эту картинку'), 'aria-label': tr('Остановить эту картинку'),
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); el.cancel?.(); } }, tr('Стоп'));
     const el = h('div', { class: over ? 'sbi sbi-busy' : 'sbi sbi-ph', role: 'status' }, h('span', { class: 'sbi-spin', 'aria-hidden': 'true' }), label, timer, stopButton);
-    const start = Date.now(), limit = Math.floor(FETCH_TIMEOUT / 1000);
+    const limit = Math.floor(FETCH_TIMEOUT / 1000);
+    let start = Date.now(), waiting = false;
     const tick = () => {
         if (!el.isConnected && Date.now() - start > 2000) { clearInterval(el._timer); return; }
+        if (waiting) { timer.textContent = ''; return; }
         const s = Math.floor((Date.now() - start) / 1000);
         timer.textContent = s >= limit ? tr('(слишком долго)') : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     };
     el._timer = setInterval(tick, 1000);
     tick();
     el.setLabel = (t) => { label.textContent = t; };
+    // A picture that waits for its turn shows no seconds; they count from the moment its own draw begins.
+    el.setWaiting = (v) => { waiting = v; start = Date.now(); tick(); };
     el.stop = () => clearInterval(el._timer);
     el.noCancel = () => { el.cancel = null; stopButton.remove(); };
     return el;
@@ -183,8 +187,10 @@ function liveSpot({ message, messageId, swipeId }, tag, slot) {
     return bareSpot(target.closest('.sbi-imgwrap') || target);
 }
 
-async function drawTag(job, tag, slot, index) {
+/** `turn` settles when the reply's earlier pictures are done: one paid request at a time. */
+async function drawTag(job, tag, slot, index, turn) {
     const { message, swipeId, total } = job;
+    const say = (text) => slot.setLabel(total > 1 ? [tr('{0} из {1}', index + 1, total), text].join(' · ') : text);
     // A legacy [IMG:GEN:{…}] marker is stored from here on as an ordinary picture tag that keeps its instruction.
     const markup = clearFailed(tag.isNewFormat ? tag.fullMatch : legacyToImgTag(tag));
     const oldPath = currentSrc(markup);
@@ -194,12 +200,26 @@ async function drawTag(job, tag, slot, index) {
     const stopped = new Promise((_, reject) => { slot.cancel = () => { stopper.abort(); reject(stoppedNow()); }; });
     stopped.catch(() => {});
     try {
-        const drawing = generateForTag(tag, { onStatus: (t) => { if (stopper.signal.aborted) throw stoppedNow(); slot.setLabel(t); }, messageId: job.messageId, scene: job.scene, signal: stopper.signal });
+        if (index > 0) {
+            slot.setWaiting(true);
+            say(tr('ждёт очереди'));
+            await Promise.race([turn, stopped]);
+            // The chat was closed or the message deleted while this picture waited: it is not started, so it costs
+            // nothing. Its tag stays as it was: in the reopened chat its card offers the draw.
+            if (!(ctx().chat || []).includes(message)) {
+                log('INFO', `picture ${index + 1} not started: its chat or message is no longer open`);
+                slot.stop();
+                slot.remove();
+                return false;
+            }
+            slot.setWaiting(false);
+        }
+        const drawing = generateForTag(tag, { onStatus: (t) => { if (stopper.signal.aborted) throw stoppedNow(); say(t); }, messageId: job.messageId, scene: job.scene, settings: job.settings, signal: stopper.signal });
         drawing.catch(() => {});
         const { dataUrl, styleLabel, negativeLabel, portraits } = await Promise.race([drawing, stopped]);
         // A picture that has arrived is kept: from here on there is nothing left to stop.
         slot.noCancel();
-        slot.setLabel(tr('Сохраняю…'));
+        say(tr('Сохраняю…'));
         // The folder of the chat the draw started in, not of whatever is open now.
         const path = await saveGenerated(dataUrl, job.folder).catch((e) => { throw failure(e.message, 'save'); });
         // The style name and the portraits record belong to the chat the draw started in. That chat is the open
@@ -311,10 +331,22 @@ export async function processMessage(messageId, { force = false, only = null, al
         started = true;
         syncRedrawButton(messageId);
         log('INFO', `message ${messageId}: ${jobs.length} picture(s)`);
-        const job = { message, messageId, swipeId, total: jobs.length, folder, scene };
+        const job = { message, messageId, swipeId, total: jobs.length, folder, scene, settings: drawSettings() };
         // Every sign is put up before the first draw starts: a later lookup must not take an earlier picture's place.
         const slots = jobs.map(j => putSlot(mesEl, textEl, j.tag, j.el));
-        await Promise.all(jobs.map((j, index) => drawTag(job, j.tag, slots[index], index)));
+        // One after another: each waits for all the ones before it. A picture stopped by hand leaves the line at once.
+        const line = [];
+        for (const [index, j] of jobs.entries()) {
+            const turn = Promise.allSettled([...line]);
+            line.push(drawTag(job, j.tag, slots[index], index, turn).then(async (drawn) => {
+                // The next picture may take minutes: what is drawn already must survive a reload of the page.
+                if (drawn && index < jobs.length - 1 && (ctx().chat || []).includes(message)) {
+                    try { await ctx().saveChat(); } catch (e) { log('WARN', `chat not saved: ${e.message}`); }
+                }
+                return drawn;
+            }));
+        }
+        await Promise.all(line);
         return 'drawn';
     } finally {
         if (started) {
