@@ -526,12 +526,8 @@ export function exportNaiLibrary(settings) {
     };
 }
 
-/**
- * Merge a JSON export (object or string) into the library: same id → replaced in place,
- * new ids → appended. Also accepts a bare { "name": "tags", … } map (the found-styles file)
- * as styles for `model` (default 'any'). Returns { styles, negatives } counts.
- */
-export function importNaiLibrary(settings, data, { model = 'any' } = {}) {
+/** A JSON export (object or string) → { styles, negatives } as clean entries. Throws when the file holds neither. */
+function readNaiImport(data, model) {
     let d = data;
     if (typeof d === 'string') d = JSON.parse(d);
     if (!d || typeof d !== 'object') throw new Error(tr('не JSON-объект'));
@@ -545,16 +541,44 @@ export function importNaiLibrary(settings, data, { model = 'any' } = {}) {
             .map(([name, value]) => cleanEntry({ id: `import-${name}`, name, value, model }, 'styles'));
     }
     if (!styles.length && !negatives.length) throw new Error(tr('в файле нет стилей и негативов'));
-    const merge = (kind, incoming) => {
+    return { styles, negatives };
+}
+
+/** The same words for the same model with the same CFG: the name and the star do not count. */
+const sameNaiContent = (a, b) => a.value === b.value && a.model === b.model && a.scale === b.scale;
+
+/** Names of the person's own entries that an import of this file would replace with something else. */
+export function naiImportConflicts(settings, data, { model = 'any' } = {}) {
+    const incoming = readNaiImport(data, model);
+    return ['styles', 'negatives'].flatMap(kind => incoming[kind].map(e => {
+        const own = findNaiEntry(settings, kind, e.id);
+        return own && !(sameNaiContent(own, e) && own.name === e.name) ? own.name || e.name : null;
+    })).filter(name => name !== null);
+}
+
+/**
+ * Merge a JSON export (object or string) into the library: same id → replaced in place,
+ * new ids → appended. Also accepts a bare { "name": "tags", … } map (the found-styles file)
+ * as styles for `model` (default 'any'). Returns { styles, negatives } counts.
+ * keepBoth: an entry the person already has stays as it is, and one from the file that differs is added next to it
+ * under a new id; what is in the library word for word already is not added again. The counts are of what was added.
+ */
+export function importNaiLibrary(settings, data, { model = 'any', keepBoth = false } = {}) {
+    const incoming = readNaiImport(data, model);
+    const merge = (kind) => {
         const list = settings[listKey(kind)] || (settings[listKey(kind)] = []);
-        for (const e of incoming) {
+        let added = 0;
+        for (const e of incoming[kind]) {
             const i = list.findIndex(x => x.id === e.id);
-            if (i >= 0) list[i] = e; else list.push(e);
+            if (i < 0) list.push(e);
+            else if (!keepBoth) list[i] = e;
+            else if (list.some(x => sameNaiContent(x, e))) continue;
+            else list.push({ ...e, id: newNaiId(kind === 'negatives' ? 'neg' : 'sty'), name: tr(`{0} (из файла)`, e.name) });
+            added++;
         }
+        return added;
     };
-    merge('styles', styles);
-    merge('negatives', negatives);
-    return { styles: styles.length, negatives: negatives.length };
+    return { styles: merge('styles'), negatives: merge('negatives') };
 }
 
 /**

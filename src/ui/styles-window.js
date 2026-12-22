@@ -228,7 +228,12 @@ export function openEntryPicker(kind, onchange = () => {}) {
                     const file = await pickFile('.json,application/json');
                     if (!file) return;
                     try {
-                        const n = nl.importNaiLibrary(getSettings(), await file.text(), { model: 'any' });
+                        const text = await file.text();
+                        const clash = nl.naiImportConflicts(getSettings(), text);
+                        const names = clash.slice(0, 5).map(name => `«${name}»`).join(', ') + (clash.length > 5 ? '…' : '');
+                        // «No» and a closed question both keep everything the person has.
+                        const replace = clash.length > 0 && await confirmBox(tr(`В файле другие версии того, что у вас уже есть ({0}): {1}. Заменить ваши? «Нет»: ваши останутся, а версии из файла добавятся рядом.`, clash.length, names));
+                        const n = nl.importNaiLibrary(getSettings(), text, { model: 'any', keepBoth: !replace });
                         tab = 'mine';
                         changed(); api.rerender();
                         toast('success', tr(`Добавлено: стилей {0}, негативов {1}`, n.styles, n.negatives));

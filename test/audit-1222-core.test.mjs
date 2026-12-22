@@ -3,6 +3,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseImageTags, isOwnPicturePath } from '../src/core/tags.js';
 
+import * as nl from '../nai-library.js';
+
+// ── importing a style file never replaces an own entry unasked ──
+
+test('style import: the differing own entries are named, and «keep both» leaves them untouched', () => {
+    const own = {}, other = {};
+    nl.ensureNaiLibrary(own); nl.ensureNaiLibrary(other);
+    nl.updateNaiEntry(other, 'styles', 'house-v5', { value: 'the other\'s words' });
+    nl.updateNaiEntry(other, 'negatives', 'house-neg', { value: 'the other\'s negative' });
+    nl.addNaiEntry(other, 'styles', { id: 'theirs', name: 'Theirs', value: 'ink', model: 'v5' });
+    nl.updateNaiEntry(own, 'styles', 'house-v5', { value: 'my edited words', fav: true });
+    nl.updateNaiEntry(own, 'styles', 'house-45', { fav: true });
+    const file = JSON.stringify(nl.exportNaiLibrary(other));
+    const before = JSON.parse(JSON.stringify(own));
+
+    assert.deepEqual(nl.naiImportConflicts(own, file), ['Домашний V5', 'Домашний негатив'], 'a star alone is no difference');
+    assert.deepEqual(own, before, 'asking changes nothing');
+
+    assert.deepEqual(nl.importNaiLibrary(own, file, { keepBoth: true }), { styles: 2, negatives: 1 });
+    assert.deepEqual(own.naiStyles.slice(0, before.naiStyles.length), before.naiStyles, 'every own style is as it was');
+    assert.deepEqual(own.naiNegatives[0], before.naiNegatives[0]);
+    const added = own.naiStyles.slice(before.naiStyles.length);
+    assert.deepEqual(added.map(e => [e.name, e.value]), [['Домашний V5 (из файла)', 'the other\'s words'], ['Theirs', 'ink']]);
+    assert.equal(new Set(own.naiStyles.map(e => e.id)).size, own.naiStyles.length, 'ids stay unique');
+    assert.deepEqual(own.naiActiveStyle, before.naiActiveStyle);
+
+    // The same file once more adds nothing.
+    assert.deepEqual(nl.importNaiLibrary(own, file, { keepBoth: true }), { styles: 0, negatives: 0 });
+});
+
+test('style import: «replace» does what it says, and a file without clashes asks nothing', () => {
+    const own = {};
+    nl.ensureNaiLibrary(own);
+    const file = { styles: [{ id: 'house-v5', name: 'Домашний V5', value: 'new words', model: 'v5' }] };
+    nl.importNaiLibrary(own, file);
+    assert.equal(own.naiStyles.find(e => e.id === 'house-v5').value, 'new words');
+    assert.deepEqual(nl.naiImportConflicts(own, file), []);
+    assert.deepEqual(nl.naiImportConflicts(own, { 'A new one': 'ink, paper' }), []);
+    assert.throws(() => nl.naiImportConflicts(own, '{"nope":1}'));
+});
+
 const tag = (prompt, src = '[IMG:GEN]') => `<img data-iig-instruction='${JSON.stringify({ prompt })}' src="${src}">`;
 
 // ── a message never makes the page ask an unknown host ──

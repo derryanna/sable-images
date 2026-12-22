@@ -230,6 +230,8 @@ export const EN = Object.freeze({
     'В этой картинке нет промпта NovelAI': 'This picture has no NovelAI prompt',
     'Картинка не прочиталась: {0}': 'The picture could not be read: {0}',
     'Импорт из файла…': 'Import from a file…',
+    '{0} (из файла)': '{0} (from the file)',
+    'В файле другие версии того, что у вас уже есть ({0}): {1}. Заменить ваши? «Нет»: ваши останутся, а версии из файла добавятся рядом.': 'The file has other versions of what you already have ({0}): {1}. Replace yours? "No": yours stay, and the versions from the file are added next to them.',
     'Добавлено: стилей {0}, негативов {1}': 'Added: styles {0}, negatives {1}',
     'Файл не подошёл: {0}': 'The file did not fit: {0}',
     'Экспорт в файл': 'Export to a file',
