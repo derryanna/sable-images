@@ -2,7 +2,7 @@
 
 import { ensureSettings, SETTINGS_KEY, EXT_NAME } from '../core/settings.js';
 import { hasSlayData, importFromSlay, moveFlatRefsOnce, slayWardrobeNoteOn, SLAY_IMAGE_KEY, SLAY_WARDROBE_KEY } from '../core/migrate.js';
-import { REFS_BACKUP_KEY, refsBackup, restoreRefs, portraitsKey } from '../core/portraits.js';
+import { REFS_BACKUP_KEY, refsBackupKey, refsBackup, restoreRefs, portraitsKey } from '../core/portraits.js';
 import { imageFolderFor, widenStoredNames } from '../core/names.js';
 import { peopleFor } from '../core/refs.js';
 import { scrubSecrets } from '../core/failures.js';
@@ -12,6 +12,17 @@ export const ctx = () => globalThis.SillyTavern.getContext();
 let importedNow = false;
 let refsRestored = false;
 let portraitsSeen = null;   // the portrait slots as this tab last knew them; null until the first read
+
+let backupKey = REFS_BACKUP_KEY;   // null while the account is being looked up, '' when there is to be no backup
+
+/**
+ * Learn which of the tavern's accounts is signed in, so two of them in one browser do not share a portrait backup.
+ * Until it is known the backup is neither read nor written. A tavern without the account module keeps the one key.
+ */
+export async function findAccount(load = () => import('/scripts/user.js')) {
+    backupKey = null;
+    try { backupKey = refsBackupKey(await load()); } catch { backupKey = REFS_BACKUP_KEY; }
+}
 
 /** Live settings. On the very first run SLAY Images' settings are copied over (SLAY's own stay as they are). */
 export function getSettings() {
@@ -25,9 +36,9 @@ export function getSettings() {
     const s = ensureSettings(store);
     let dirty = justImported;
     // Once per page load: portraits chosen just before the tab was killed come back from the local copy.
-    if (!refsRestored) {
+    if (!refsRestored && backupKey !== null) {
         refsRestored = true;
-        try { const raw = globalThis.localStorage?.getItem(REFS_BACKUP_KEY); if (raw && restoreRefs(s, JSON.parse(raw))) dirty = true; } catch (e) { console.warn(`[${EXT_NAME}] portrait backup not read`, e); }
+        try { const raw = backupKey && globalThis.localStorage?.getItem(backupKey); if (raw && restoreRefs(s, JSON.parse(raw))) dirty = true; } catch (e) { console.warn(`[${EXT_NAME}] portrait backup not read`, e); }
         portraitsSeen = portraitsKey(s);
     }
     // SLAY's old flat portraits go into the first character opened, once.
@@ -58,11 +69,11 @@ export function reimportFromSlay() {
 function backupRefs() {
     try {
         const s = ctx().extensionSettings?.[SETTINGS_KEY];
-        if (!s || !globalThis.localStorage || portraitsSeen === null) return;
+        if (!s || !backupKey || !globalThis.localStorage || portraitsSeen === null) return;
         // Portraits unchanged in this tab: nothing is written and nothing is stamped.
         const now = portraitsKey(s);
         if (now === portraitsSeen) return;
-        globalThis.localStorage.setItem(REFS_BACKUP_KEY, JSON.stringify(refsBackup(s)));
+        globalThis.localStorage.setItem(backupKey,JSON.stringify(refsBackup(s)));
         portraitsSeen = now;
     } catch (e) { console.warn(`[${EXT_NAME}] portrait backup not written`, e); }
 }

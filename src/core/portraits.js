@@ -5,6 +5,16 @@
 //    picture again reuses that file instead of writing another copy.
 
 export const REFS_BACKUP_KEY = 'sable_images_refs_v1';
+/**
+ * Where this account's backup lives in the browser. `users` = the tavern's own account module. With accounts off there
+ * is one person and the key stays as it always was. With accounts on each has its own; the shared one from before is
+ * left alone, because nothing says whose portraits it holds. '' = an account whose name is unknown: no backup at all.
+ */
+export function refsBackupKey(users) {
+    if (!users?.accountsEnabled) return REFS_BACKUP_KEY;
+    const handle = String(users.currentUser?.handle || '');
+    return handle ? `${REFS_BACKUP_KEY}:${handle}` : '';
+}
 const BACKUP_FIELDS = ['perCharacterRefs', 'charRef', 'userRef', 'npcReferences', 'savedChars'];
 const HASH_MAP_MAX = 1000;
 

@@ -1,6 +1,6 @@
 // Sable Images: entry point. Only wiring lives here; the logic is in src/.
 
-import { ctx, getSettings, takeImportedFlag, reimportFromSlay, toast, log, getLog } from './src/st/host.js';
+import { ctx, getSettings, findAccount,takeImportedFlag, reimportFromSlay, toast, log, getLog } from './src/st/host.js';
 import { mountSettings, renderSettings } from './src/ui/settings-panel.js';
 import { openWardrobe, setWardrobeListener, syncWandEntry } from './src/ui/wardrobe-window.js';
 import { openCharacters } from './src/ui/characters-window.js';
@@ -36,7 +36,8 @@ function start() {
     const c = ctx();
     const ev = c.event_types;
     let started = false;
-    const once = () => { if (!started) { started = true; start(); } };
+    const account = findAccount();
+    const once = async () => { if (!started) { started = true; await account; start(); } };
 
     c.eventSource.on(ev.APP_READY, once);
     // Loaded after the tavern was already up (enabled from the Extensions window): start right away.
