@@ -2,6 +2,7 @@
 // The bytes are handled in ../core/outfit-card.js.
 
 import { toast } from '../st/host.js';
+import { downloadFile } from '../../sable-core/file.js';
 import { refBase64, resizeToBase64, base64ToBlob } from '../st/files.js';
 import { pictureMimeOf } from '../core/wardrobe.js';
 import { writeOutfitCard, readOutfitCard, cardFileName, isPng } from '../core/outfit-card.js';
@@ -16,13 +17,7 @@ export async function shareItemPng(item) {
         // The text chunk exists only in PNG: any other kind of picture is drawn again as one.
         if (mime !== 'image/png') b64 = await resizeToBase64(`data:${mime};base64,${b64}`, 4096, 'image/png');
         const bytes = writeOutfitCard(new Uint8Array(await base64ToBlob(b64, 'image/png').arrayBuffer()), item);
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-        a.download = cardFileName(item.name);
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+        downloadFile(document, cardFileName(item.name), new Blob([bytes], { type: 'image/png' }));
         toast('success', tr('Файл сохранён. Пересылайте его как файл: мессенджер, отправляя «как фото», вырежет описание.'), 7000);
         return true;
     } catch (e) { toast('error', tr(`Не получилось сохранить файл: {0}`, e?.message || e), 6000); return false; }

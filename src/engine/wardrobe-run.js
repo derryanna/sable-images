@@ -8,6 +8,7 @@ import { buildAppearanceMessages, cleanAppearanceTags } from '../core/from-words
 import { characterRefs } from '../core/refs.js';
 import { lookRows, lookInjection, looksForBlock, LOOK_MACRO } from '../core/fixed-look.js';
 import { tr } from '../core/i18n.js';
+import { askModel, listProfiles, profileProblem } from '../../sable-core/model.js';
 
 const PROMPT_KEY = 'sable_images_outfit';
 const LOOK_KEY = 'sable_images_look';
@@ -62,18 +63,18 @@ export async function fetchModelList(connection) {
 
 /** The tavern's own connection profiles (API Connections → Connection Profiles): [{ id, name, cc }]. */
 export function tavernProfiles() {
-    return (ctx().extensionSettings?.connectionManager?.profiles ?? []).map(p => ({ id: p.id, name: p.name ?? p.id, cc: p.mode === 'cc' }));
+    return listProfiles(ctx());
 }
 
 /** Why descriptions cannot be written right now; '' when they can. */
 export function describeProblem(settings = getSettings()) {
-    const id = settings.wardrobe.describeProfileId;
-    if (!id) return tr('Профиль для описаний не выбран: настройки, раздел «Гардероб».');
-    const profile = tavernProfiles().find(p => p.id === id);
-    if (!profile) return tr('Профиль подключения для описаний удалён: выберите другой в разделе «Гардероб».');
-    if (!profile.cc) return tr('Профиль для описаний должен быть Chat Completion.');
-    if (typeof ctx().ConnectionManagerRequestService?.sendRequest !== 'function') return tr('Эта версия таверны не умеет слать запросы через профили подключений.');
-    return '';
+    switch (profileProblem(ctx(), settings.wardrobe.describeProfileId)) {
+        case 'none': return tr('Профиль для описаний не выбран: настройки, раздел «Гардероб».');
+        case 'missing': return tr('Профиль подключения для описаний удалён: выберите другой в разделе «Гардероб».');
+        case 'notChat': return tr('Профиль для описаний должен быть Chat Completion.');
+        case 'noService': return tr('Эта версия таверны не умеет слать запросы через профили подключений.');
+        default: return '';
+    }
 }
 
 /**
@@ -89,7 +90,7 @@ export async function describeOutfit(base64, category) {
     const { messages, maxTokens } = buildDescribeMessages({ base64, category, promptStyle: w.describePromptStyle, customPrompt });
     toast('info', tr('Описываю одежду…'), 2500);
     try {
-        const result = await ctx().ConnectionManagerRequestService.sendRequest(w.describeProfileId, messages, maxTokens, { stream: false, extractData: true, includePreset: false });
+        const result = await askModel(ctx(), { profileId: w.describeProfileId, messages, maxTokens });
         const { text, name } = parseDescribeAnswer(describeAnswerText(result), category, w.describePromptStyle, !!customPrompt);
         if (!text) throw new Error(tr('модель вернула пустой ответ'));
         return { text, name };
@@ -116,7 +117,7 @@ export async function appearanceFromCard(cardText) {
     if (problem) { toast('warning', problem, 6000); return null; }
     const { messages, maxTokens } = buildAppearanceMessages(cardText);
     try {
-        const result = await ctx().ConnectionManagerRequestService.sendRequest(settings.wardrobe.describeProfileId, messages, maxTokens, { stream: false, extractData: true, includePreset: false });
+        const result = await askModel(ctx(), { profileId: settings.wardrobe.describeProfileId, messages, maxTokens });
         const tags = cleanAppearanceTags(describeAnswerText(result));
         if (!tags) throw new Error(tr('в карточке не нашлось слов о внешности'));
         return tags;

@@ -2,7 +2,7 @@
 
 import { h, seg, chip, openWindow, openMenu, select } from './dom.js';
 import { ctx, getSettings, save, toast, askText, confirmBox, charName, userName, extraPeople } from '../st/host.js';
-import { pickFile, blobToDataUrl, resizeToBase64, uploadImage, deleteImage } from '../st/files.js';
+import { pickFile, downloadText, blobToDataUrl, resizeToBase64, uploadImage, deleteImage } from '../st/files.js';
 import * as W from '../core/wardrobe.js';
 import { usedTags, tagsOf, tagLine, tagLabel } from '../core/wardrobe-tags.js';
 import { WARDROBE_VIEWS } from '../core/settings.js';
@@ -432,11 +432,7 @@ function windowMenu(api) {
     return [
         { label: tr('Импорт из файла…'), onclick: () => importItems(api) },
         {
-            label: tr('Экспорт в файл'), onclick: () => {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob([JSON.stringify({ format: 'sable-wardrobe', items: w.items }, null, 2)], { type: 'application/json' }));
-                a.download = 'wardrobe.json'; a.click();
-            },
+            label: tr('Экспорт в файл'), onclick: () => downloadText('wardrobe.json', JSON.stringify({ format: 'sable-wardrobe', items: w.items }, null, 2)),
         },
         { label: w.showHidden ? tr('Не показывать скрытые') : tr(`Показать скрытые ({0})`, hidden), onclick: () => { w.showHidden = !w.showHidden; save(); api.rerender(); } },
         // How the items are shown: lines here rather than buttons, so the window gets no taller.

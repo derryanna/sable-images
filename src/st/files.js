@@ -1,6 +1,7 @@
 // Pictures on the tavern server and in the browser: upload, load, delete, resize.
 
 import { headers, log } from './host.js';
+import * as core from '../../sable-core/file.js';
 import { parseImageDataUrl, withImageMime, hasImageSignature, UPLOAD_ALLOWED } from '../core/requests.js';
 import { pictureMimeOf } from '../core/wardrobe.js';
 import { cropRect } from '../core/crop.js';
@@ -238,9 +239,7 @@ export function pickFiles(accept = 'image/*') {
 }
 
 /** Put a text into the clipboard. False when the browser has no such call or refuses. */
-export async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
-}
+export const copyText = (text) => core.copyText(globalThis, text);
 
 export function base64ToBlob(b64, mime = 'image/jpeg') {
     const bin = atob(b64);
@@ -250,11 +249,7 @@ export function base64ToBlob(b64, mime = 'image/jpeg') {
 }
 
 export function downloadText(filename, text, mime = 'application/json') {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    core.downloadFile(document, filename, text, { type: mime });
 }
 
 /** Can this page ask the browser for the clipboard's contents (a secure page in a browser that has the call). */

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.1 — 2026-12-23
+
+Для вас ничего не меняется. Скачивание файла, копирование текста и запрос описаний через профиль подключения теперь берутся из общего ядра расширений Sable.
+
+Nothing changes for you. File downloads, copying text and the request for descriptions through a connection profile now come from the shared core of the Sable extensions.
+
 ## 0.25.0 — 2026-12-22
 
 ### Изменения

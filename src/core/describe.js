@@ -1,4 +1,5 @@
 import { tr } from './i18n.js';
+import { answerText } from '../../sable-core/model.js';
 // Outfit descriptions from a picture: the request messages and cleaning of the answer. Pure.
 
 // Every answer starts with a short Russian name for the wardrobe card on its own line ("NAME: …"); the rest is the
@@ -44,10 +45,7 @@ export function buildDescribeMessages({ base64, category = 'full', promptStyle =
 
 /** Text of the answer, whichever shape the tavern hands back: a string, { content }, or a raw chat completion. */
 export function describeAnswerText(result) {
-    if (typeof result === 'string') return result.trim();
-    const c = result?.content ?? result?.choices?.[0]?.message?.content;
-    if (Array.isArray(c)) return c.map(p => p?.text || '').join(' ').trim();
-    return String(c || '').trim();
+    return answerText(result).trim();
 }
 
 /** Strip preamble and quotes, cut at a sentence end. '' when nothing usable is left. */

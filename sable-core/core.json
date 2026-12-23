@@ -1,0 +1,9 @@
+{
+  "version": "0.2.0",
+  "files": {
+    "file.js": "a83d7319473fd8e3313837ec803ab0e4b7ca443a5be1d10ea7235f726405caa3",
+    "model.js": "37a87302f82ec896493e04172fdebb6b1df0df22f4a8a09c6ac65ce48dd95ee1",
+    "testing/check.mjs": "798903889ae7e4f964643c81fe9752a6c8ace59f8db7de0e47754908cf91cc6e",
+    "testing/fake-st.mjs": "f7808d357ce8f7f3fd02e303831fe950f19b2d3364d5bc4ba967970428eb0e04"
+  }
+}
