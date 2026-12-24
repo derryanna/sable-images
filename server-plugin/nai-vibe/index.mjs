@@ -6,10 +6,16 @@ import path from 'node:path';
 import { readSecret, SECRET_KEYS } from '../../src/endpoints/secrets.js';
 import { extractFileFromZipBuffer } from '../../src/util.js';
 import { MODEL_KEYS, buildGenerateRequest, normalizePreciseRefs, supportsPreciseRefs } from './request.mjs';
+import { createGenerationQueue, accountKey, QUEUE_FULL, LEFT_LINE } from './queue.mjs';
 
 export const info = { id: 'nai-vibe', name: 'NAI Vibe', description: 'NovelAI generation with vibe files and V4 character prompts.' };
 
 const GENERATE_URL = 'https://image.novelai.net/ai/generate-image';
+// A generation that has not answered by then is given up, so it cannot hold its account's turn forever.
+// Equal to the extension's shortest own wait (iOS); a normal generation takes 5 to 60 seconds.
+const GENERATE_TIMEOUT_MS = 180000;
+// NovelAI runs one generation at a time per account: the others wait their turn here instead of getting a 429.
+const generations = createGenerationQueue();
 
 function vibeDir(req) {
     const dir = path.join(req.user.directories.root, 'nai-vibes');
@@ -137,18 +143,39 @@ export async function init(router) {
         }
         const request = buildGenerateRequest({ ...b, model }, refs, director);
         const parameters = request.parameters;
+        // The browser went away (closed tab, «Стоп», its own timeout): a request still waiting its turn is dropped.
+        const gone = new AbortController();
+        res.on('close', () => { if (!res.writableFinished) gone.abort(); });
         try {
-            const r = await fetch(GENERATE_URL, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify(request),
-            });
-            if (!r.ok) {
-                const text = await r.text();
-                console.warn('[nai-vibe] NovelAI error', r.status, text.slice(0, 500));
-                return res.status(r.status === 402 ? 402 : 502).send(`NovelAI ${r.status}: ${text.slice(0, 300)}`);
+            let answer;
+            try {
+                answer = await generations.run(accountKey(key), async () => {
+                    const r = await fetch(GENERATE_URL, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+                        body: JSON.stringify(request),
+                        signal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
+                    });
+                    return r.ok ? { ok: true, zip: await r.arrayBuffer() } : { ok: false, status: r.status, text: await r.text() };
+                }, {
+                    signal: gone.signal,
+                    onWaited: ({ waitedMs, ahead }) => console.info(`[nai-vibe] waited ${(waitedMs / 1000).toFixed(1)}s, ${ahead} ahead`),
+                });
+            } catch (e) {
+                if (e?.code === LEFT_LINE) { console.info('[nai-vibe] dropped while waiting: the browser left'); return; }
+                if (e?.code === QUEUE_FULL) {
+                    // Told the same way as NovelAI's own 429, so the extension's retry handles it as before.
+                    console.warn('[nai-vibe] too many waiting for one account, refused');
+                    return res.status(502).send('NovelAI 429: {"statusCode":429,"message":"Too many generations waiting for this account"}');
+                }
+                throw e;
             }
-            const png = await extractFileFromZipBuffer(await r.arrayBuffer(), '.png');
+            if (!answer.ok) {
+                const text = answer.text;
+                console.warn('[nai-vibe] NovelAI error', answer.status, text.slice(0, 500));
+                return res.status(answer.status === 402 ? 402 : 502).send(`NovelAI ${answer.status}: ${text.slice(0, 300)}`);
+            }
+            const png = await extractFileFromZipBuffer(answer.zip, '.png');
             if (!png) return res.status(502).send('NovelAI ответила без PNG.');
             console.info(`[nai-vibe] ok ${model} ${parameters.width}x${parameters.height} chars=${parameters.characterPrompts.length} coords=${parameters.use_coords} vibes=${refs.length} precise_refs=${director.length}`);
             res.send(png.toString('base64'));
