@@ -66,13 +66,11 @@ export function charactersSummary(names) {
  * The «Вайбы» row. Nothing ticked on V4.5 does not mean nothing goes: the built-in vibe is sent when its file is on
  * the server. `serverNames` = vibe names on the server (null while unknown), `house` = names of the built-in ones.
  */
-export function vibesLabel({ vibes = [], off = false, serverNames = null, house = [] } = {}) {
+export function vibesLabel({ vibes = [], off = false, serverNames = null } = {}) {
     if (off) return tr('без вайбов');
     const on = (vibes || []).filter(v => v?.enabled);
     if (on.length) return on.map(v => `${v.name} ${v.strength}`).join(', ');
-    if (!Array.isArray(serverNames)) return tr('не отмечены');
-    const have = new Set(serverNames.map(n => String(n).toLowerCase()));
-    return house.some(n => have.has(String(n).toLowerCase())) ? tr('автоматически (встроенный)') : tr('нет');
+    return Array.isArray(serverNames) ? tr('нет') : tr('не отмечены');
 }
 
 /** The «Референсы» row: how many are on and what one costs, or that they wait for the paid-pictures switch. */

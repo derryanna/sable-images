@@ -361,17 +361,12 @@ export function activeNaiStyle(settings, model) {
  * Style tags to send for this model.
  *   active entry → its value (sent verbatim: library entries are already tags);
  *   explicitly none ('' pointer) → '';
- *   missing / broken → house constant, so wiped settings never produce «cheap» images.
+ *   missing / broken → '' as well: a style that is not chosen is not sent.
  */
 export function activeNaiStyleTags(settings, model) {
     const t = naiTryStyle(settings, model);
     if (t) return t.value;
-    const key = naiModelKey(model);
-    const id = settings?.naiActiveStyle?.[key];
-    if (id === '') return '';
-    const e = activeNaiStyle(settings, model);
-    if (e) return e.value;
-    return key === 'v5' ? NAI_DEFAULT_STYLE_V5 : NAI_DEFAULT_STYLE_45;
+    return activeNaiStyle(settings, model)?.value ?? '';
 }
 
 /** The CFG the style in use asks for (a try-on first, then the chosen style); null = the general CFG. */
@@ -392,15 +387,14 @@ export function naiNegativeLabel(settings, model) {
     const e = activeNaiNegativeEntry(settings, model);
     if (e?.tryOn) return e.name;
     if (settings?.naiActiveNegative === '') return tr('без негатива');
-    return e?.name || tr('Домашний');
+    return e?.name || tr('без негатива');
 }
 
-/** Negative to send: active entry, '' when explicitly none, house constant when missing / broken. */
+/** Negative to send: the active entry; '' when none is chosen or the chosen one is gone. */
 export function activeNaiNegativeText(settings, model) {
     const e = activeNaiNegativeEntry(settings, model);
     if (e?.tryOn) return e.value;
-    if (settings?.naiActiveNegative === '') return '';
-    return e?.value ?? NAI_DEFAULT_NEGATIVE;
+    return e?.value ?? '';
 }
 
 /** Case-insensitive search by name and text. */
@@ -735,7 +729,7 @@ export function keepNaiTryStyle(settings, forModel) {
 export function naiStyleLabel(settings, model) {
     const e = activeNaiStyle(settings, model);
     if (e) return e.tryOn ? tr(`{0} · примерка`, e.name) : e.name;
-    return activeNaiStyleTags(settings, model) ? tr('Домашний') : tr('без стиля');
+    return tr('без стиля');
 }
 
 // ─────────────────────────── style import: posts and NovelAI images ───────────────────────────

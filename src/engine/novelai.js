@@ -200,7 +200,6 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         settingsModel: settings.novelaiModel || nc.NAI_MODEL_V5,
         blockModel: settings.novelaiModelFromBlock === true,
         uiVibes,
-        serverVibes: viaPlugin ? serverVibeNames : null,
         noVibes: settings.novelaiVibesOff === true,
     });
     // Medium Effort has no id on a proxy: V5 Full with the panel's own knobs stands in for it.
@@ -277,7 +276,6 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
 
     // The own account.
     if (!viaPlugin && look.vibes.length) warnOnce('novibes', tr('Серверный плагин nai-vibe не установлен: вайбы пропущены'));
-    if (viaPlugin && look.missing.length) log('WARN', `NovelAI: vibes missing on the server: ${look.missing.join(', ')}`);
     const body = nc.buildNaiPluginBody(instr, {
         ...common, vibes: viaPlugin ? look.vibes : [], scheduler: params.scheduler, seed: params.seed,
         skipCfgAboveSigma: params.skip_cfg_above_sigma, allowAnlas: alone ? false : params.allowAnlas,

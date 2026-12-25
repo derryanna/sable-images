@@ -88,18 +88,18 @@ test('a non-empty legacy negative migrates into «Своё» and becomes active;
     assert.equal(activeNaiNegativeText(s), 'other');
 });
 
-test('fallback: empty or broken library and missing pointers give the house constants; explicit none gives empty', () => {
+test('no fallback: an empty or broken library and missing pointers send nothing, the same as an explicit none', () => {
     const s = { naiStyles: 'garbage', naiNegatives: [{ id: 'x', name: 'n', value: 'v' }], naiActiveStyle: 7, naiActiveNegative: 'missing' };
     ensureNaiLibrary(s);
-    assert.equal(activeNaiStyleTags(s, NAI_MODEL_45), NAI_DEFAULT_STYLE_45, 'no pointer → constant');
-    assert.equal(activeNaiNegativeText(s), NAI_DEFAULT_NEGATIVE, 'dangling pointer → constant');
+    assert.equal(activeNaiStyleTags(s, NAI_MODEL_45), '', 'no pointer → nothing');
+    assert.equal(activeNaiNegativeText(s), '', 'dangling pointer → nothing');
     setActiveNaiStyle(s, '', NAI_MODEL_45);
     assert.equal(activeNaiStyleTags(s, NAI_MODEL_45), '', 'explicit none');
     assert.equal(activeNaiStyleTags(s, NAI_MODEL_V5), '', '«Без стиля» switches both models off');
     assert.deepEqual(s.naiActiveStyle, { '4.5': '', v5: '' });
     setActiveNaiNegative(s, '');
     assert.equal(activeNaiNegativeText(s), '');
-    assert.equal(activeNaiStyleTags({}, undefined), NAI_DEFAULT_STYLE_45, 'no model, no library → 4.5 constant');
+    assert.equal(activeNaiStyleTags({}, undefined), '', 'no model, no library → nothing');
 });
 
 test('active style is per model; "any" styles activate for the current model; model change frees the slot', () => {
@@ -114,7 +114,7 @@ test('active style is per model; "any" styles activate for the current model; mo
     assert.equal(activeNaiStyleTags(s, NAI_MODEL_V5), 'flat color');
     updateNaiEntry(s, 'styles', any.id, { model: '4.5' });
     assert.equal(activeNaiStyle(s, NAI_MODEL_V5), null, 'no longer serves V5');
-    assert.equal(activeNaiStyleTags(s, NAI_MODEL_V5), NAI_DEFAULT_STYLE_V5);
+    assert.equal(activeNaiStyleTags(s, NAI_MODEL_V5), '', 'V5 is left without a style, not with a hidden one');
     assert.equal(setActiveNaiStyle(s, 'nope', NAI_MODEL_45), null);
 });
 
@@ -140,7 +140,7 @@ test('CRUD: add names blanks, duplicate sits next to the source, remove clears p
     assert.deepEqual([d.name, d.value], ['Дом 2', 'a, b']);
     assert.equal(removeNaiEntry(s, 'styles', 'house-45'), true);
     assert.equal(s.naiActiveStyle['4.5'], undefined);
-    assert.equal(activeNaiStyleTags(s, NAI_MODEL_45), NAI_DEFAULT_STYLE_45, 'removed active → constant');
+    assert.equal(activeNaiStyleTags(s, NAI_MODEL_45), '', 'removed active → nothing');
     assert.equal(removeNaiEntry(s, 'negatives', 'house-neg'), true);
     assert.equal(s.naiActiveNegative, undefined);
     assert.equal(removeNaiEntry(s, 'negatives', 'house-neg'), false);
@@ -346,12 +346,12 @@ test('keepNaiTryStyle: becomes a library entry once, active for its model, try-o
     assert.equal(keepNaiTryStyle(s, NAI_MODEL_V5), null, 'nothing is being tried');
 });
 
-test('naiStyleLabel: library name, house constant, no style', () => {
+test('naiStyleLabel: library name, or «no style»', () => {
     const s = {}; ensureNaiLibrary(s);
     assert.equal(naiStyleLabel(s, NAI_MODEL_45), activeNaiStyle(s, NAI_MODEL_45).name);
     setActiveNaiStyle(s, '', NAI_MODEL_45);
     assert.equal(naiStyleLabel(s, NAI_MODEL_45), 'без стиля');
-    assert.equal(naiStyleLabel({}, NAI_MODEL_V5), 'Домашний');
+    assert.equal(naiStyleLabel({}, NAI_MODEL_V5), 'без стиля');
 });
 
 // ── gallery: the negative paired with a style travels with its try-on ──

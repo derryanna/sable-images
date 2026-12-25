@@ -23,7 +23,7 @@ import { fetchModelList, updateOutfitInjection, tavernProfiles } from '../engine
 import { defaultDescribePrompt, customDescribePrompt } from '../core/describe.js';
 import { injectionDepth } from '../core/wardrobe.js';
 import { fetchServerVibes, naisteraBase, knownServerVibes } from '../engine/novelai.js';
-import { openEntryPicker, openStyleTextPicker, openVibesPicker, openRefsPicker, HOUSE_VIBE_NAMES } from './pickers.js';
+import { openEntryPicker, openStyleTextPicker, openVibesPicker, openRefsPicker } from './pickers.js';
 import { openWardrobe, syncWandEntry } from './wardrobe-window.js';
 import { openCharacters } from './characters-window.js';
 import { tr, LANGUAGES, storedLanguage, storeLanguage } from '../core/i18n.js';
@@ -262,12 +262,12 @@ function pictureCard(s, rows) {
     if (rows.negative) {
         const neg = nl.activeNaiNegativeEntry(s, model);
         // A style being tried on can bring its own negative: the row says so, or the person's own choice would seem to do nothing.
-        body.push(pick(tr('Негатив'), neg?.tryOn ? tr('из примеряемого стиля') : neg?.name || (s.naiActiveNegative === '' ? tr('без негатива') : tr('Домашний негатив')), () => openEntryPicker('negatives', renderSettings)));
+        body.push(pick(tr('Негатив'), neg?.tryOn ? tr('из примеряемого стиля') : neg?.name || tr('без негатива'), () => openEntryPicker('negatives', renderSettings)));
     }
     if (rows.vibes) {
         // With nothing ticked the built-in vibe may still go: the row can only say so once the server's list is known.
         if (knownServerVibes() === null && !vibesAsked) { vibesAsked = true; fetchServerVibes().then(() => renderSettings()); }
-        body.push(pick(tr('Вайбы'), vibesLabel({ vibes: s.novelaiVibes, off: s.novelaiVibesOff === true, serverNames: knownServerVibes(), house: HOUSE_VIBE_NAMES }), () => openVibesPicker(renderSettings)));
+        body.push(pick(tr('Вайбы'), vibesLabel({ vibes: s.novelaiVibes, off: s.novelaiVibesOff === true, serverNames: knownServerVibes() }), () => openVibesPicker(renderSettings)));
     }
     if (rows.refs) {
         body.push(pick(tr('Референсы'), refsLabel({ count: nl.activeNaiPreciseRefs(s).length, portraits: s.novelaiPortraitRefs === true, paused: rows.refsPaused, cost: nl.NAI_REF_COST, proxy: rows.refsProxy }), () => openRefsPicker(renderSettings), rows.refsPaused));

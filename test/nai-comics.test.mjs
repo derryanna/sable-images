@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
     parseNaiInstruction, naiStyleTags, composeNaiNegative, composeNaiPrompt, buildNaiPluginBody,
     findBubbleRegions, wrapText, fitText, layoutBubbles, renderBubbles, decodeEntities, BLANK_BUBBLE_NEGATIVES,
-    normalizeNaiModel, resolveNaiLook, NAI_MODEL_45, NAI_MODEL_V5, NAI_MODEL_V5_MEDIUM, NAI_HOUSE_VIBES,
+    normalizeNaiModel, resolveNaiLook, NAI_MODEL_45, NAI_MODEL_V5, NAI_MODEL_V5_MEDIUM,
     isNaiV5, isNaiV5Medium, naiFixedParams, NAI_MEDIUM_FIXED,
 } from '../nai-comics.js';
 
@@ -331,33 +331,17 @@ test('resolveNaiLook: V5 turns vibes off even when ticked, and adds nothing to t
     assert.equal(look.v5, true);
     assert.deepEqual(look.vibes, []);
     assert.equal('styleSuffix' in look, false);
-    assert.deepEqual(look.missing, []);
+    assert.equal('missing' in look, false);
 });
 
-test('resolveNaiLook: 4.5 uses the ticked vibes, or the house set when none is ticked', () => {
+test('resolveNaiLook: 4.5 sends the ticked vibes and nothing of its own', () => {
     const ui = [{ name: 'favourite', strength: 0.4 }];
     const ticked = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl', model: '4.5' }), { uiVibes: ui });
     assert.deepEqual(ticked.vibes, [{ name: 'favourite', strength: 0.4 }]);
-    const day = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl, kitchen, morning', model: '4.5' }), {});
-    assert.deepEqual(day.vibes, NAI_HOUSE_VIBES.day);
-    const night = resolveNaiLook(parseNaiInstruction({ base: 'nsfw, 1boy, 1girl, on bed', model: '4.5' }), {});
-    assert.deepEqual(night.vibes, NAI_HOUSE_VIBES.night);
-    assert.deepEqual(NAI_HOUSE_VIBES.day, [{ name: 'aur10', strength: 0.6 }]);
-    assert.deepEqual(NAI_HOUSE_VIBES.night, [{ name: 'aur10', strength: 0.6 }]);
-    // the UI model alone (no block model) also gets the house set on 4.5 when nothing is ticked
-    const uiOnly = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl' }), { settingsModel: NAI_MODEL_45 });
-    assert.deepEqual(uiOnly.vibes, NAI_HOUSE_VIBES.day);
-});
-
-test('resolveNaiLook: house vibes are limited to what the server has, the rest is reported', () => {
-    const look = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl', model: '4.5' }), { serverVibes: ['aur10', 'favourite'] });
-    assert.deepEqual(look.vibes, [{ name: 'aur10', strength: 0.6 }]);
-    assert.deepEqual(look.missing, []);
-    const absent = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl', model: '4.5' }), { serverVibes: ['violet'] });
-    assert.deepEqual(absent.missing, ['aur10']);
-    const none = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl', model: '4.5' }), { serverVibes: [] });
-    assert.deepEqual(none.vibes, []);
-    assert.deepEqual(none.missing, ['aur10']);
+    assert.deepEqual(resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl, kitchen, morning', model: '4.5' }), {}).vibes, [], 'none ticked: none sent');
+    assert.deepEqual(resolveNaiLook(parseNaiInstruction({ base: 'nsfw, 1boy, 1girl, on bed', model: '4.5' }), {}).vibes, []);
+    assert.deepEqual(resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl' }), { settingsModel: NAI_MODEL_45 }).vibes, []);
+    assert.deepEqual(resolveNaiLook(parseNaiInstruction({ base: '1girl' }), { settingsModel: NAI_MODEL_45, uiVibes: ui, noVibes: true }).vibes, [], '«Без вайбов» holds the ticked ones back');
 });
 
 test('dedupe keeps NovelAI weight groups whole and compares whole tokens', () => {
@@ -407,7 +391,7 @@ test('buildNaiPluginBody: the prompt is the style and the scene, nothing appende
     const look45 = resolveNaiLook(i45, {});
     const body45 = buildNaiPluginBody(i45, { styleTags: 'muted colors', negative: 'lowres', model: look45.model, vibes: look45.vibes });
     assert.equal(body45.prompt, 'muted colors, 1boy, 1girl, kitchen');
-    assert.equal(body45.vibes.length, 1);
+    assert.deepEqual(body45.vibes, [], '4.5 gets no vibe of its own');
 });
 
 test('plain prompt: "|" splits scene and characters with or without spaces and with an escaped pipe', () => {

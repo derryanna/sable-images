@@ -124,7 +124,7 @@ test('a look is part of the portraits backup', () => {
     assert.equal(old.perCharacterRefs.Kai.userRef.look, 'pale skin, wavy golden blonde hair');
 });
 
-test('the negative\'s name: the chosen entry, «none», or the house one', () => {
+test('the negative\'s name: the chosen entry, or «none» when none is chosen or the chosen one is gone', () => {
     const s = ensureSettings({});
     ensureNaiLibrary(s);
     const first = s.naiNegatives[0];
@@ -133,7 +133,7 @@ test('the negative\'s name: the chosen entry, «none», or the house one', () =>
     s.naiActiveNegative = '';
     assert.equal(naiNegativeLabel(s, 'nai-diffusion-4-5-full'), 'без негатива');
     s.naiActiveNegative = 'gone-id';
-    assert.equal(naiNegativeLabel(s, 'nai-diffusion-4-5-full'), 'Домашний');
+    assert.equal(naiNegativeLabel(s, 'nai-diffusion-4-5-full'), 'без негатива');
 });
 
 test('under a picture: the style, then the negative; either may be missing', () => {

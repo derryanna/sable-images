@@ -12,7 +12,7 @@ import {
 } from '../src/core/text-styles.js';
 import { parseMessageImageTags } from '../src/core/message.js';
 import * as nl from '../nai-library.js';
-import { resolveNaiLook, parseNaiInstruction, NAI_MODEL_45, NAI_MODEL_V5, NAI_HOUSE_VIBES } from '../nai-comics.js';
+import { resolveNaiLook, parseNaiInstruction, NAI_MODEL_45, NAI_MODEL_V5 } from '../nai-comics.js';
 
 const account = (over = {}) => ({ apiType: 'novelai', novelaiVia: 'account', novelaiModel: NAI_MODEL_V5, ...over });
 const library = (over = {}) => { const s = account(over); nl.ensureNaiLibrary(s); return s; };
@@ -102,21 +102,17 @@ test('S3: the row is there with paid pictures off and reads as paused', () => {
 
 // ── S4: vibes ──
 
-test('S4: nothing ticked reads «автоматически» only when the built-in vibe is really on the server', () => {
-    const house = NAI_HOUSE_VIBES.day.map(v => v.name);
-    assert.match(vibesLabel({ vibes: [], serverNames: [house[0].toUpperCase(), 'other'], house }), /автоматически/);
-    assert.equal(vibesLabel({ vibes: [], serverNames: ['other'], house }), 'нет');
-    assert.equal(vibesLabel({ vibes: [], serverNames: null, house }), 'не отмечены', 'unknown server: no claim either way');
-    assert.equal(vibesLabel({ vibes: [{ name: 'a', strength: 0.5, enabled: true }, { name: 'b', strength: 1, enabled: false }], serverNames: [], house }), 'a 0.5');
-    assert.equal(vibesLabel({ vibes: [{ name: 'a', strength: 0.5, enabled: true }], off: true, serverNames: house, house }), 'без вайбов');
+test('S4: nothing ticked reads «нет», an unknown server «не отмечены»', () => {
+    assert.equal(vibesLabel({ vibes: [], serverNames: ['aur10', 'other'] }), 'нет', 'no vibe goes by itself, whatever lies on the server');
+    assert.equal(vibesLabel({ vibes: [], serverNames: null }), 'не отмечены', 'unknown server: no claim either way');
+    assert.equal(vibesLabel({ vibes: [{ name: 'a', strength: 0.5, enabled: true }, { name: 'b', strength: 1, enabled: false }], serverNames: [] }), 'a 0.5');
+    assert.equal(vibesLabel({ vibes: [{ name: 'a', strength: 0.5, enabled: true }], off: true, serverNames: ['a'] }), 'без вайбов');
 });
 
-test('S4: «Без вайбов» sends nothing, the built-in one included', () => {
+test('S4: «Без вайбов» sends nothing; with it off only the ticked vibes go', () => {
     const instr = parseNaiInstruction({ base: '1girl' });
-    const house = NAI_HOUSE_VIBES.day.map(v => v.name);
-    assert.ok(resolveNaiLook(instr, { settingsModel: NAI_MODEL_45, serverVibes: house }).vibes.length > 0, 'the fallback as before');
-    const off = resolveNaiLook(instr, { settingsModel: NAI_MODEL_45, serverVibes: house, noVibes: true });
-    assert.deepEqual(off.vibes, []); assert.deepEqual(off.missing, []);
+    assert.deepEqual(resolveNaiLook(instr, { settingsModel: NAI_MODEL_45 }).vibes, [], 'nothing ticked: nothing sent');
+    assert.deepEqual(resolveNaiLook(instr, { settingsModel: NAI_MODEL_45, uiVibes: [{ name: 'x', strength: 0.4 }] }).vibes, [{ name: 'x', strength: 0.4 }]);
     assert.deepEqual(resolveNaiLook(instr, { settingsModel: NAI_MODEL_45, uiVibes: [{ name: 'x', strength: 0.4 }], noVibes: true }).vibes, [], 'ticked ones wait too');
     assert.equal(ensureSettings({}).novelaiVibesOff, false, 'off by default: nothing changes for anyone on update');
 });

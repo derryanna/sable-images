@@ -39,7 +39,6 @@ export const EN = Object.freeze({
     'не JSON-объект': 'not a JSON object',
     'в файле нет стилей и негативов': 'the file has no styles or negatives',
     '{0} · примерка': '{0} · try-on',
-    'Домашний': 'House',
     'без стиля': 'no style',
 
     // src/core/describe.js: an instruction for the describing model, so the item name comes in the menu's language
@@ -576,12 +575,10 @@ export const EN = Object.freeze({
     'Загружено: {0}. Не подошли: {1}': 'Uploaded: {0}. Not accepted: {1}',
     'без вайбов': 'no vibes',
     'не отмечены': 'none ticked',
-    'автоматически (встроенный)': 'automatic (built-in)',
     'на паузе · платные картинки выключены': 'paused · paid pictures off',
-    'Вайбы не уходят совсем, встроенный тоже.': 'No vibes are sent at all, the built-in one included.',
+    'Вайбы не уходят совсем.': 'No vibes are sent at all.',
+    'Ни один не отмечен: вайбы не уходят.': 'None is ticked: no vibes are sent.',
     'Уходят отмеченные вайбы.': 'The ticked vibes are sent.',
-    'Ни один не отмечен: уходит встроенный вайб. Чтобы не уходил никакой, включите «Без вайбов».': 'None is ticked: the built-in vibe is sent. To send none at all, turn on "No vibes".',
-    'Ни один не отмечен, встроенного вайба на сервере нет: вайбы не уходят.': 'None is ticked and the server has no built-in vibe: no vibes are sent.',
     'Без вайбов': 'No vibes',
     '＋ Загрузить вайбы (.naiv4vibe)': '＋ Upload vibes (.naiv4vibe)',
     'Можно выбрать несколько файлов сразу.': 'You can pick several files at once.',

@@ -114,7 +114,7 @@ const { personHasThings, npcOwner } = await import('../src/core/wardrobe.js');
 const { widenNames, wordBoundaryIncludes, NAMES_WIDENED_FLAG } = await import('../src/core/names.js');
 const { safeServiceText, failureCode } = await import('../src/core/failures.js');
 const nl = await import('../nai-library.js');
-const { NAI_HOUSE_VIBES, NAI_MODEL_V5 } = await import('../nai-comics.js');
+const { NAI_MODEL_V5 } = await import('../nai-comics.js');
 
 const tag = (prompt, src = '[IMG:GEN]') => `<img data-iig-instruction='${JSON.stringify({ style: 's', prompt })}' src="${src}">`;
 const parsed = (prompt) => ({ prompt, style: 's', isNewFormat: true, instruction: { style: 's', prompt }, fullMatch: tag(prompt) });
@@ -259,7 +259,7 @@ test('5 (U4): NovelAI paid portraits come from the chat the draw started in, eve
         if (u.endsWith('/nai-vibe/vibes')) {
             // The first plugin answer is where the draw waits first: the other chat opens right here.
             if (!switched) { switched = true; switchChat([{ is_user: false, mes: 'hello' }]); }
-            return new Response(JSON.stringify([...NAI_HOUSE_VIBES.day, ...NAI_HOUSE_VIBES.night, { name: 'mine' }].map(v => ({ name: v.name }))), { status: 200 });
+            return new Response(JSON.stringify([{ name: 'aur10' }, { name: 'mine' }]), { status: 200 });
         }
         if (u.endsWith('/nai-vibe/refs')) return new Response('[]', { status: 200 });
         if (u.endsWith('/nai-vibe/generate')) { body = JSON.parse(o.body); return new Response(b64('nai'), { status: 200 }); }
@@ -285,9 +285,9 @@ test('4: one tap of «Нарисовать» is one request, whatever the panel\
     assert.equal(serviceCalls().length, 4);
 });
 
-test('4: no vibe rides along with a standalone NovelAI draw, the built-in one included', async () => {
+test('4: no vibe rides along with a standalone NovelAI draw', async () => {
     const live = start({ apiType: 'novelai', novelaiVia: 'account', novelaiModel: 'nai-diffusion-4-5-full', novelaiVibes: [{ name: 'mine', strength: 0.6, enabled: true }] });
-    const house = [...NAI_HOUSE_VIBES.day, ...NAI_HOUSE_VIBES.night].map(v => ({ name: v.name }));
+    const house = [{ name: 'aur10' }];
     let generateBody = null;
     service = null;
     const plugin = async (u, options, body) => {

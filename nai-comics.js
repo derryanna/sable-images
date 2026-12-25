@@ -57,45 +57,20 @@ export function naiFixedParams(model) {
     return isNaiV5Medium(model) ? { ...NAI_MEDIUM_FIXED } : null;
 }
 
-// House vibes for 4.5 (names of .naiv4vibe files on the server; see README).
-// violet = s3 (painterly skin, muted colours), red = s1 (warmth; 0.2 — above that it tints the hair),
-// dan = a panel crop for night/intimate scenes.
-export const NAI_HOUSE_VIBES = {
-    // Picked 8 Oct 2026: the vibe made from the heroine reference alone (sheet «1 E3, глаза»)
-    day: [{ name: 'aur10', strength: 0.6 }],
-    night: [{ name: 'aur10', strength: 0.6 }],
-};
-
 /**
- * Model and vibes for one image. Nothing is added to the prompt here: V5 gets the style and the scene as they are.
+ * Model and vibes for one image. Nothing is added here on its own: V5 gets the style and the scene as they are,
+ * 4.5 gets only the vibes ticked in the UI.
  *   blockModel true: instr.model (from the block) beats settingsModel; absent → settingsModel.
  *   blockModel false (chosen 8 Oct 2026, the default): the UI model always wins, the block's model is ignored.
  *   V5: vibes always off (V5 rejects 4.5 vibes).
- *   4.5: the vibes ticked in the UI; none ticked → house set (night when the base is nsfw),
- *        limited to the vibe names the server actually has when serverVibes is given.
- *   noVibes true: nothing goes, the house set included.
+ *   noVibes true: nothing goes.
  */
-export function resolveNaiLook(instr, { settingsModel, uiVibes = [], serverVibes = null, blockModel = false, noVibes = false } = {}) {
+export function resolveNaiLook(instr, { settingsModel, uiVibes = [], blockModel = false, noVibes = false } = {}) {
     const useBlock = blockModel && !!instr?.model;
     const model = (useBlock ? instr.model : settingsModel) || instr?.model || NAI_MODEL_V5;
     const v5 = isNaiV5(model);
-    let vibes = [];
-    let missing = [];
-    if (!v5 && !noVibes) {
-        if (uiVibes.length) {
-            vibes = uiVibes.map(v => ({ name: v.name, strength: v.strength }));
-        } else {
-            const house = instr?.nsfw ? NAI_HOUSE_VIBES.night : NAI_HOUSE_VIBES.day;
-            if (Array.isArray(serverVibes)) {
-                const have = new Set(serverVibes.map(n => String(n).toLowerCase()));
-                vibes = house.filter(v => have.has(v.name));
-                missing = house.filter(v => !have.has(v.name)).map(v => v.name);
-            } else {
-                vibes = house.slice();
-            }
-        }
-    }
-    return { model, v5, vibes, fromBlock: useBlock, missing };
+    const vibes = v5 || noVibes ? [] : uiVibes.map(v => ({ name: v.name, strength: v.strength }));
+    return { model, v5, vibes, fromBlock: useBlock };
 }
 
 // ─────────────────────────── instruction parsing ───────────────────────────

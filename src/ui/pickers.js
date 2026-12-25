@@ -2,7 +2,6 @@
 // Styles and negatives live in styles-window.js, style texts in text-styles-window.js.
 
 import * as nl from '../../nai-library.js';
-import { NAI_HOUSE_VIBES } from '../../nai-comics.js';
 import { h, select, toggle, switchRow, openWindow, openMenu } from './dom.js';
 import { getSettings, save, toast, confirmBox, headers } from '../st/host.js';
 import { pickFiles } from '../st/files.js';
@@ -14,9 +13,6 @@ import { naiVia } from '../core/routes.js';
 
 export { openEntryPicker } from './styles-window.js';
 export { openStyleTextPicker } from './text-styles-window.js';
-
-/** Names of the built-in vibes: one of them goes by itself on V4.5 when nothing is ticked and its file is on the server. */
-export const HOUSE_VIBE_NAMES = Object.freeze([...new Set([...NAI_HOUSE_VIBES.day, ...NAI_HOUSE_VIBES.night].map(v => v.name))]);
 
 /** Send every picked file with `send(file)`; one line at the end says how many went in and which did not. */
 async function uploadAll(files, send) {
@@ -51,14 +47,12 @@ export function openVibesPicker(onchange = () => {}) {
         for (const v of server) if (!list.some(x => x.name === v.name)) list.push({ name: v.name, strength: v.strength, enabled: false });
         s.novelaiVibes = list;
 
-        // What really goes: the ticked ones; none ticked: the built-in one, when its file is here; «Без вайбов»: nothing at all.
-        const houseHere = HOUSE_VIBE_NAMES.some(n => [...names].some(x => String(x).toLowerCase() === n));
+        // What really goes: the ticked ones; none ticked or «Без вайбов»: nothing.
         const state = h('p', { class: 'sbi-hint' });
         const syncState = () => {
-            state.textContent = s.novelaiVibesOff === true ? tr('Вайбы не уходят совсем, встроенный тоже.')
+            state.textContent = s.novelaiVibesOff === true ? tr('Вайбы не уходят совсем.')
                 : list.some(v => v.enabled) ? tr('Уходят отмеченные вайбы.')
-                    : houseHere ? tr('Ни один не отмечен: уходит встроенный вайб. Чтобы не уходил никакой, включите «Без вайбов».')
-                        : tr('Ни один не отмечен, встроенного вайба на сервере нет: вайбы не уходят.');
+                    : tr('Ни один не отмечен: вайбы не уходят.');
         };
         const off = switchRow(tr('Без вайбов'), s.novelaiVibesOff === true, (on) => { s.novelaiVibesOff = on; changed(); syncState(); });
         syncState();
