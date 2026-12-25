@@ -264,6 +264,12 @@ function pictureCard(s, rows) {
         // A style being tried on can bring its own negative: the row says so, or the person's own choice would seem to do nothing.
         body.push(pick(tr('Негатив'), neg?.tryOn ? tr('из примеряемого стиля') : neg?.name || tr('без негатива'), () => openEntryPicker('negatives', renderSettings)));
     }
+    if (rows.fine) {
+        // The CFG that will really go with the next picture, next to the style that may bring its own.
+        const own = nl.activeNaiStyleScale(s, model);
+        const text = own != null ? tr(`{0} · от стиля`, own) : tr(`{0} · общий, из тонких настроек`, nl.normalizeNaiParams(s, model).scale);
+        body.push(row('CFG', h('span', { class: 'sbi-val', title: text }, text)));
+    }
     if (rows.vibes) {
         // With nothing ticked the built-in vibe may still go: the row can only say so once the server's list is known.
         if (knownServerVibes() === null && !vibesAsked) { vibesAsked = true; fetchServerVibes().then(() => renderSettings()); }

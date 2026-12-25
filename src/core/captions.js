@@ -40,10 +40,28 @@ export function negativeLabelFor(meta, src) {
     return key ? String(meta?.[NEGATIVE_META_KEY]?.[key] || '') : '';
 }
 
-/** The line under a picture: the style and, when known, the negative. '' when neither is. */
+// The CFG a picture was really drawn with (the style's own or the general one): { picture file name: number }.
+export const CFG_META_KEY = 'sable_image_cfg';
+
+export function rememberCfg(meta, path, scale) {
+    const key = imageFileKey(path), n = Number(scale);
+    if (!meta || typeof meta !== 'object' || !key || scale == null || scale === '' || !Number.isFinite(n) || n < 0) return false;
+    const map = meta[CFG_META_KEY] && typeof meta[CFG_META_KEY] === 'object' ? meta[CFG_META_KEY] : (meta[CFG_META_KEY] = {});
+    map[key] = Math.round(n * 100) / 100;
+    return true;
+}
+
+/** The CFG stored for a picture, or null when none was. */
+export function cfgFor(meta, src) {
+    const key = imageFileKey(src);
+    const n = key ? meta?.[CFG_META_KEY]?.[key] : null;
+    return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+/** The line under a picture: the style, the negative and the CFG, each when known. '' when none is. */
 export function pictureCaption(meta, src) {
-    const style = styleLabelFor(meta, src), negative = negativeLabelFor(meta, src);
-    return [style ? `\u{1F3A8} ${style}` : '', negative ? `\u{1F6AB} ${negative}` : ''].filter(Boolean).join(' \u00B7 ');
+    const style = styleLabelFor(meta, src), negative = negativeLabelFor(meta, src), cfg = cfgFor(meta, src);
+    return [style ? `\u{1F3A8} ${style}` : '', negative ? `\u{1F6AB} ${negative}` : '', cfg == null ? '' : `CFG ${cfg}`].filter(Boolean).join(' \u00B7 ');
 }
 
 // Which portraits went with a picture: { picture file name: [[name, code], …] }, next to the style names.

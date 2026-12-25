@@ -875,6 +875,8 @@ export const EN = Object.freeze({
     'Сейчас рисуется с CFG {0}: его принёс стиль «{1}». Поле CFG выше работает для стилей без своего CFG.': 'Pictures are drawn with CFG {0} now: the style "{1}" brought it. The CFG field above works for styles with no CFG of their own.',
     'общий': 'general',
     'CFG стиля': 'Style CFG',
+    '{0} · от стиля': '{0} · from the style',
+    '{0} · общий, из тонких настроек': '{0} · general, from the fine settings',
     'пусто = общий CFG': 'empty = the general CFG',
     'Этот стиль рисуется со своим CFG': 'This style is drawn with its own CFG',
     'CFG стиля.': 'Style CFG.',

@@ -4,7 +4,7 @@ import { ctx, getSettings, save, imageFolder, slayIsRunning, toast, log } from '
 import { saveGenerated, fileExists, FETCH_TIMEOUT } from '../st/files.js';
 import { parseMessageImageTags, findPictureTag, collectPictureTags, replaceTagInMessageSource, replacePathInMessage, recordPathChange, addedRoots } from '../core/message.js';
 import { decodeAttributeEntities, instructionAttribute, withSrc, currentSrc, isLiveImagePath, keepsOnFailure, legacyToImgTag, legacyMarkerSpan, pictureState, markFailed, clearFailed } from '../core/tags.js';
-import { rememberStyle, rememberNegative, pictureCaption, rememberPortraits, portraitsFor } from '../core/captions.js';
+import { rememberStyle, rememberNegative, rememberCfg, pictureCaption, rememberPortraits, portraitsFor } from '../core/captions.js';
 import { failure, failureCode, failureAdvice, knownFailureCode } from '../core/failures.js';
 import { generateForTag, sceneNow, drawSettings } from './generate.js';
 import { h } from '../ui/dom.js';
@@ -216,7 +216,7 @@ async function drawTag(job, tag, slot, index, turn) {
         }
         const drawing = generateForTag(tag, { onStatus: (t) => { if (stopper.signal.aborted) throw stoppedNow(); say(t); }, messageId: job.messageId, scene: job.scene, settings: job.settings, signal: stopper.signal });
         drawing.catch(() => {});
-        const { dataUrl, styleLabel, negativeLabel, portraits } = await Promise.race([drawing, stopped]);
+        const { dataUrl, styleLabel, negativeLabel, scale, portraits } = await Promise.race([drawing, stopped]);
         // A picture that has arrived is kept: from here on there is nothing left to stop.
         slot.noCancel();
         say(tr('Сохраняю…'));
@@ -228,8 +228,8 @@ async function drawTag(job, tag, slot, index, turn) {
         if (stillThere) try {
             const c = ctx();
             const styled = rememberStyle(c.chatMetadata, path, styleLabel), listed = rememberPortraits(c.chatMetadata, path, portraits);
-            const named = rememberNegative(c.chatMetadata, path, negativeLabel);
-            if (styled || listed || named) (c.saveMetadataDebounced || c.saveMetadata)?.();
+            const named = rememberNegative(c.chatMetadata, path, negativeLabel), scaled = rememberCfg(c.chatMetadata, path, scale);
+            if (styled || listed || named || scaled) (c.saveMetadataDebounced || c.saveMetadata)?.();
         } catch (e) { log('WARN', `style name not remembered: ${e.message}`); }
         else log('WARN', `picture ${index + 1}: its chat or message is no longer open; the file is saved, nothing is written into the open chat`);
         slot.stop();

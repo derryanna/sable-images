@@ -174,7 +174,7 @@ async function failed(response, label, settings) {
 
 /**
  * One NovelAI picture. `tag` = a parsed instruction ({ prompt, instruction, aspectRatio }).
- * Returns { dataUrl, styleLabel, portraits } (`portraits`: see portraitReport).
+ * Returns { dataUrl, styleLabel, negativeLabel, scale, portraits } (`scale`: the CFG sent; `portraits`: see portraitReport).
  * `scene` = the names of the chat the draw started in ({ charName, userName }), taken before any wait: portraits
  * and outfits are looked up for that chat even when another one is opened while the plugin answers.
  */
@@ -218,7 +218,9 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     // The name of the negative that goes with this picture, for the line under it. A lone picture has no line.
     const negativeLabel = alone ? '' : nl.naiNegativeLabel(settings, model);
     const quality = settings.novelaiQuality !== false;
-    const common = { styleTags, negative, model, width, height, quality, steps: tier.steps, scale: (tag.plain === true ? null : nl.activeNaiStyleScale(settings, model)) ?? params.scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
+    // The CFG that really goes: the style's own when it has one, else the general one. It is written under the picture.
+    const scale = (tag.plain === true ? null : nl.activeNaiStyleScale(settings, model)) ?? params.scale;
+    const common = { styleTags, negative, model, width, height, quality, steps: tier.steps, scale, sampler: params.sampler, cfgRescale: params.cfg_rescale };
     // What became of each portrait row. Through a proxy or Naistera none goes: every wanted one is reported as such.
     const hay = naiHay(tag.prompt, instr);
     const rows = alone ? [] : portraitRows({ settings, refs: characterRefs(settings, cn), lower: hay, charName: cn, userName: un });
@@ -239,7 +241,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         if (!response.ok) throw await failed(response, tr('NovelAI через Naistera'), settings);
         const result = await response.json();
         if (!result?.data_url) throw failure(tr('NovelAI через Naistera: в ответе нет картинки'), 'noimage');
-        return { dataUrl: await withBubbles(result.data_url, instr), styleLabel, negativeLabel, portraits: notTaken };
+        return { dataUrl: await withBubbles(result.data_url, instr), styleLabel, negativeLabel, scale, portraits: notTaken };
     }
 
     if (via === 'proxy') {
@@ -259,7 +261,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
             if (response.ok) {
                 const dataUrl = naiNativeImage(await response.json().catch(() => null));
                 if (!dataUrl) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
-                return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, portraits: portraitReport(rows, seen) };
+                return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, scale, portraits: portraitReport(rows, seen) };
             }
             if (response.status !== 404 && response.status !== 405) throw await failed(response, tr('NovelAI через прокси'), settings);
             warnOnce('proxy:nonative', tr('Этот прокси не принимает референсы NovelAI: картинка рисуется по тексту'));
@@ -271,7 +273,7 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
         const found = extractImageFromChatResponse(await response.json());
         if (!found) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
         const dataUrl = /^https?:\/\//i.test(found) ? await urlToDataUrl(found) : found;
-        return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, portraits: notTaken };
+        return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, scale, portraits: notTaken };
     }
 
     // The own account.
@@ -305,5 +307,5 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     }
     const b64 = await response.text();
     if (!b64) throw failure(tr('NovelAI вернул пустой ответ'), 'noimage');
-    return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel, negativeLabel, portraits: portraitsGo ? portraitReport(rows, seen) : notTaken };
+    return { dataUrl: await withBubbles(`data:image/png;base64,${b64}`, instr), styleLabel, negativeLabel, scale, portraits: portraitsGo ? portraitReport(rows, seen) : notTaken };
 }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cleanLook, hasCyrillic, lookRows, looksNamed, lookPromptPrefix, fixCharacters, lookInjection, looksForBlock, LOOK_MACRO, LOOK_MAX } from '../src/core/fixed-look.js';
-import { rememberNegative, negativeLabelFor, rememberStyle, pictureCaption } from '../src/core/captions.js';
+import { rememberNegative, negativeLabelFor, rememberStyle, pictureCaption, rememberCfg, cfgFor } from '../src/core/captions.js';
 import { refsBackup, restoreRefs } from '../src/core/portraits.js';
 import { naiNegativeLabel, ensureNaiLibrary } from '../nai-library.js';
 import { parseNaiInstruction, buildNaiPluginBody } from '../nai-comics.js';
@@ -147,4 +147,19 @@ test('under a picture: the style, then the negative; either may be missing', () 
     rememberStyle(meta, '/user/images/Kai/d.png', 'Pointer');
     assert.equal(pictureCaption(meta, '/user/images/Kai/d.png'), '\u{1F3A8} Pointer');
     assert.equal(pictureCaption(meta, '/user/images/Kai/none.png'), '');
+});
+
+test('under a picture: the CFG it was drawn with comes last; an unknown one is not shown', () => {
+    const meta = {};
+    assert.equal(rememberCfg(meta, '/user/images/Kai/a b.png', 6), true);
+    assert.equal(cfgFor(meta, '/user/images/Kai/a%20b.png?x=1'), 6);
+    assert.equal(pictureCaption(meta, '/user/images/Kai/a b.png'), 'CFG 6');
+    rememberStyle(meta, '/user/images/Kai/a b.png', 'Pointer'); rememberNegative(meta, '/user/images/Kai/a b.png', 'Soft');
+    assert.equal(pictureCaption(meta, '/user/images/Kai/a b.png'), '\u{1F3A8} Pointer · \u{1F6AB} Soft · CFG 6');
+    assert.equal(rememberCfg(meta, '/user/images/Kai/c.png', '5.456'), true);
+    assert.equal(cfgFor(meta, '/user/images/Kai/c.png'), 5.46);
+    assert.equal(rememberCfg(meta, '/user/images/Kai/z.png', 0), true, '0 is a real CFG');
+    for (const bad of [undefined, null, '', 'x', NaN, -1]) assert.equal(rememberCfg(meta, '/user/images/Kai/d.png', bad), false, String(bad));
+    assert.equal(cfgFor(meta, '/user/images/Kai/d.png'), null);
+    assert.equal(pictureCaption(meta, '/user/images/Kai/d.png'), '');
 });
