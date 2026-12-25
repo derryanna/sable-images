@@ -80,7 +80,8 @@ export function visibleRows(settings = {}) {
         // «Тонкие настройки»: the NovelAI knobs; the retry fields are there for every service.
         fine: nai,
         fineLocked: nai && isNaiMedium(model),
-        schedule: nai && via !== 'naistera' && isNai45(model),
+        // V5 takes a schedule on the account route; a proxy's V5 lane keeps its own.
+        schedule: nai && via !== 'naistera' && (isNai45(model) || (via !== 'proxy' && isNaiV5(model))),
         seed: nai && via !== 'naistera',
     };
 }

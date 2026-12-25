@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
     parseNaiInstruction, naiStyleTags, composeNaiNegative, composeNaiPrompt, buildNaiPluginBody,
     findBubbleRegions, wrapText, fitText, layoutBubbles, renderBubbles, decodeEntities, BLANK_BUBBLE_NEGATIVES,
-    normalizeNaiModel, resolveNaiLook, NAI_MODEL_45, NAI_MODEL_V5, NAI_MODEL_V5_MEDIUM, NAI_HOUSE_VIBES, NAI_V5_SUFFIX,
+    normalizeNaiModel, resolveNaiLook, NAI_MODEL_45, NAI_MODEL_V5, NAI_MODEL_V5_MEDIUM, NAI_HOUSE_VIBES,
     isNaiV5, isNaiV5Medium, naiFixedParams, NAI_MEDIUM_FIXED,
 } from '../nai-comics.js';
 
@@ -303,7 +303,7 @@ test('Medium Effort: its own V5 model id with aliases, counts as V5, pins steps 
     assert.equal(look.model, NAI_MODEL_V5_MEDIUM);
     assert.equal(look.v5, true);
     assert.deepEqual(look.vibes, []);
-    assert.equal(look.styleSuffix, NAI_V5_SUFFIX);
+    assert.equal('styleSuffix' in look, false);
 });
 
 test('nsfw is read from the base', () => {
@@ -324,13 +324,13 @@ test('resolveNaiLook: UI model wins by default; with blockModel the block model 
     assert.equal(resolveNaiLook(parseNaiInstruction({ base: '1girl' }), {}).model, NAI_MODEL_V5, 'default model');
 });
 
-test('resolveNaiLook: V5 turns vibes off even when ticked, and adds the V5 phrase', () => {
+test('resolveNaiLook: V5 turns vibes off even when ticked, and adds nothing to the prompt', () => {
     const ui = [{ name: 'violet', strength: 0.6, enabled: true }];
     const look = resolveNaiLook(parseNaiInstruction({ base: 'nsfw, 1boy, 1girl, on bed', model: 'v5' }), { settingsModel: NAI_MODEL_45, uiVibes: ui, blockModel: true });
     assert.equal(look.model, NAI_MODEL_V5);
     assert.equal(look.v5, true);
     assert.deepEqual(look.vibes, []);
-    assert.equal(look.styleSuffix, NAI_V5_SUFFIX);
+    assert.equal('styleSuffix' in look, false);
     assert.deepEqual(look.missing, []);
 });
 
@@ -338,7 +338,6 @@ test('resolveNaiLook: 4.5 uses the ticked vibes, or the house set when none is t
     const ui = [{ name: 'favourite', strength: 0.4 }];
     const ticked = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl', model: '4.5' }), { uiVibes: ui });
     assert.deepEqual(ticked.vibes, [{ name: 'favourite', strength: 0.4 }]);
-    assert.equal(ticked.styleSuffix, '');
     const day = resolveNaiLook(parseNaiInstruction({ base: '1boy, 1girl, kitchen, morning', model: '4.5' }), {});
     assert.deepEqual(day.vibes, NAI_HOUSE_VIBES.day);
     const night = resolveNaiLook(parseNaiInstruction({ base: 'nsfw, 1boy, 1girl, on bed', model: '4.5' }), {});
@@ -397,16 +396,16 @@ test('buildNaiPluginBody carries the knobs only when set', () => {
     assert.equal(buildNaiPluginBody(i, { model: NAI_MODEL_45, seed: -1, skipCfgAboveSigma: 0 }).seed, undefined, 'seed -1 = random');
 });
 
-test('buildNaiPluginBody appends the V5 phrase after the scene, once', () => {
-    const i = parseNaiInstruction({ base: '1boy, solo, upper body, night, lonely mood, soft painterly shading', model: 'v5' });
+test('buildNaiPluginBody: the prompt is the style and the scene, nothing appended on V5 or 4.5', () => {
+    const i = parseNaiInstruction({ base: '1boy, solo, upper body, night, lonely mood', model: 'v5' });
     const look = resolveNaiLook(i, { settingsModel: NAI_MODEL_V5 });
-    const body = buildNaiPluginBody(i, { styleTags: 'muted colors', styleSuffix: look.styleSuffix, negative: 'lowres', model: look.model, vibes: look.vibes });
+    const body = buildNaiPluginBody(i, { styleTags: 'muted colors', negative: 'lowres', model: look.model, vibes: look.vibes });
     assert.equal(body.model, NAI_MODEL_V5);
     assert.deepEqual(body.vibes, []);
-    assert.equal(body.prompt, 'muted colors, 1boy, solo, upper body, night, lonely mood, soft painterly shading');
+    assert.equal(body.prompt, 'muted colors, 1boy, solo, upper body, night, lonely mood');
     const i45 = parseNaiInstruction({ base: '1boy, 1girl, kitchen', model: '4.5' });
     const look45 = resolveNaiLook(i45, {});
-    const body45 = buildNaiPluginBody(i45, { styleTags: 'muted colors', styleSuffix: look45.styleSuffix, negative: 'lowres', model: look45.model, vibes: look45.vibes });
+    const body45 = buildNaiPluginBody(i45, { styleTags: 'muted colors', negative: 'lowres', model: look45.model, vibes: look45.vibes });
     assert.equal(body45.prompt, 'muted colors, 1boy, 1girl, kitchen');
     assert.equal(body45.vibes.length, 1);
 });

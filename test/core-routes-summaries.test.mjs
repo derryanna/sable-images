@@ -69,7 +69,9 @@ test('route buttons, NovelAI model and fine settings exist only for NovelAI', ()
     assert.equal(o.ratio, true); assert.equal(a.ratio, false);
     assert.equal(visibleRows(nai({ novelaiModel: 'nai-diffusion-5-full-medium' })).fineLocked, true);
     assert.equal(visibleRows(nai({ novelaiModel: 'nai-diffusion-4-5-full' })).schedule, true);
-    assert.equal(a.schedule, false);
+    assert.equal(visibleRows(nai({ novelaiModel: 'nai-diffusion-5-full' })).schedule, true, 'V5 on the account route takes a schedule');
+    assert.equal(visibleRows(nai({ novelaiModel: 'nai-diffusion-5-full', novelaiVia: 'proxy' })).schedule, false, 'a proxy keeps its own on V5');
+    assert.equal(visibleRows(nai({ novelaiModel: 'nai-diffusion-4-5-full', novelaiVia: 'proxy' })).schedule, true);
     assert.equal(visibleRows(nai({ novelaiVia: 'naistera' })).seed, false);
 });
 

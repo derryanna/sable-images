@@ -200,11 +200,10 @@ export function buildGenerateRequest(b = {}, refs = [], director = []) {
         normalize_reference_strength_multiple: true,
     };
     if (Number(b.skip_cfg_above_sigma) > 0) parameters.skip_cfg_above_sigma = Number(b.skip_cfg_above_sigma);
-    // V5 has a fixed noise schedule and no CFG delay.
-    if (isV5(model)) {
-        delete parameters.noise_schedule;
-        delete parameters.skip_cfg_above_sigma;
-    }
+    // V5 has no CFG delay. It does take a noise schedule (leaving the field out draws «native»), so the chosen one goes.
+    if (isV5(model)) delete parameters.skip_cfg_above_sigma;
+    // Medium Effort draws the same picture whatever the schedule: the field is left out, as on the site.
+    if (isV5Medium(model)) delete parameters.noise_schedule;
     // Medium Effort: the site's pinned knobs win over whatever the caller sent (14 steps is inside the free tier).
     if (isV5Medium(model)) Object.assign(parameters, V5_MEDIUM_FIXED);
     if (director.length && anlas && supportsPreciseRefs(model)) {

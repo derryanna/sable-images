@@ -128,14 +128,16 @@ test('withQuality does not repeat tags the prompt already has (library styles ca
     assert.equal(withQuality('masterpiece, 1girl, Text: hi'), 'masterpiece, 1girl, very aesthetic Text: hi');
 });
 
-test('cfg_rescale and skip_cfg_above_sigma pass through; V5 drops noise_schedule and skip-cfg', () => {
+test('cfg_rescale and skip_cfg_above_sigma pass through; V5 keeps the noise schedule and drops skip-cfg', () => {
     const p45 = buildGenerateRequest({ prompt: 'x', model: 'nai-diffusion-4-5-full', cfg_rescale: 0.3, skip_cfg_above_sigma: 19, scheduler: 'native' }).parameters;
     assert.equal(p45.cfg_rescale, 0.3);
     assert.equal(p45.skip_cfg_above_sigma, 19);
     assert.equal(p45.noise_schedule, 'native');
     const p5 = buildGenerateRequest({ prompt: 'x', model: 'nai-diffusion-5-full', cfg_rescale: 0.3, skip_cfg_above_sigma: 19 }).parameters;
     assert.equal(p5.cfg_rescale, 0.3);
-    assert.equal(p5.noise_schedule, undefined);
+    assert.equal(p5.noise_schedule, 'karras', 'the default goes when none is chosen');
+    assert.equal(buildGenerateRequest({ prompt: 'x', model: 'nai-diffusion-5-full', scheduler: 'native' }).parameters.noise_schedule, 'native');
+    assert.equal(buildGenerateRequest({ prompt: 'x', model: 'nai-diffusion-5-curated', scheduler: 'exponential' }).parameters.noise_schedule, 'exponential');
     assert.equal(p5.skip_cfg_above_sigma, undefined);
     assert.equal(buildGenerateRequest({ prompt: 'x', model: 'nai-diffusion-4-5-full', skip_cfg_above_sigma: 0 }).parameters.skip_cfg_above_sigma, undefined, '0 = off');
 });

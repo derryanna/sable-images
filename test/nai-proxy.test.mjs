@@ -33,7 +33,7 @@ test('proxy body: style first, characters folded into the prompt, their uc into 
     });
     const look = resolveNaiLook(instr, { settingsModel: NAI_MODEL_V5 });
     const body = buildNaiProxyBody(instr, {
-        styleTags: '1.3::artist:someone::, muted colors', styleSuffix: look.styleSuffix, negative: 'lowres, bad hands',
+        styleTags: '1.3::artist:someone::, muted colors', negative: 'lowres, bad hands',
         model: look.model, width: 832, height: 1216, steps: 30, scale: 5.5, sampler: 'k_dpmpp_2m', scheduler: 'karras', cfgRescale: 0.2, seed: 42,
     });
     assert.equal(body.model, 'novelai/nai-diffusion-5-full');
@@ -46,7 +46,7 @@ test('proxy body: style first, characters folded into the prompt, their uc into 
     assert.equal(body.steps, 30);
     assert.equal(body.scale, 5.5);
     assert.equal(body.sampler, 'k_dpmpp_2m');
-    assert.equal('noise_schedule' in body, false); // V5: no schedule field
+    assert.equal('noise_schedule' in body, false); // V5 through a proxy: the lane keeps its own schedule
     assert.equal(body.cfg_rescale, 0.2);
     assert.equal(body.seed, 42);
     assert.equal(body.response_format, 'b64_json');

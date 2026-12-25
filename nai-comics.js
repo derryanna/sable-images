@@ -66,15 +66,11 @@ export const NAI_HOUSE_VIBES = {
     night: [{ name: 'aur10', strength: 0.6 }],
 };
 
-// V5 has no vibes; this phrase at the end of the base does the same job there.
-// No framing words here: «faces close and large in frame» made V5 split poses where the faces are apart into two panels (9 Oct 2026).
-export const NAI_V5_SUFFIX = 'soft painterly shading';
-
 /**
- * Model, vibes and base suffix for one image.
+ * Model and vibes for one image. Nothing is added to the prompt here: V5 gets the style and the scene as they are.
  *   blockModel true: instr.model (from the block) beats settingsModel; absent → settingsModel.
  *   blockModel false (chosen 8 Oct 2026, the default): the UI model always wins, the block's model is ignored.
- *   V5: vibes always off (V5 rejects 4.5 vibes) + NAI_V5_SUFFIX.
+ *   V5: vibes always off (V5 rejects 4.5 vibes).
  *   4.5: the vibes ticked in the UI; none ticked → house set (night when the base is nsfw),
  *        limited to the vibe names the server actually has when serverVibes is given.
  *   noVibes true: nothing goes, the house set included.
@@ -99,7 +95,7 @@ export function resolveNaiLook(instr, { settingsModel, uiVibes = [], serverVibes
             }
         }
     }
-    return { model, v5, vibes, styleSuffix: v5 ? NAI_V5_SUFFIX : '', fromBlock: useBlock, missing };
+    return { model, v5, vibes, fromBlock: useBlock, missing };
 }
 
 // ─────────────────────────── instruction parsing ───────────────────────────
@@ -280,14 +276,12 @@ export function composeNaiNegative(settingsNegative, instr) {
     return dedupeTags(tags).join(', ');
 }
 
-/** Base caption: style tags first, then the scene, then the per-model suffix (V5 phrase). */
-export function composeNaiPrompt(instr, styleTags, styleSuffix = '') {
+/** Base caption: style tags first, then the scene. */
+export function composeNaiPrompt(instr, styleTags) {
     const parts = [];
     const style = cleanTags(styleTags);
     if (style) parts.push(style);
     if (instr.base) parts.push(instr.base);
-    const suffix = cleanTags(styleSuffix);
-    if (suffix) parts.push(suffix);
     let prompt = dedupeTags(splitTags(parts.join(', '))).join(', ');
     if (instr.bubbles?.length && !/speech bubble/i.test(prompt)) prompt += ', speech bubble, blank speech bubble';
     return prompt;
@@ -301,7 +295,7 @@ export function buildNaiPluginBody(instr, opts = {}) {
         return out;
     });
     const body = {
-        prompt: composeNaiPrompt(instr, opts.styleTags, opts.styleSuffix),
+        prompt: composeNaiPrompt(instr, opts.styleTags),
         characters,
         negative_prompt: composeNaiNegative(opts.negative, instr),
         model: opts.model,
@@ -353,7 +347,7 @@ export function naiQualityTags(prompt) {
  */
 export function buildNaiProxyBody(instr, opts = {}) {
     const chars = instr.characters || [];
-    let prompt = [composeNaiPrompt(instr, opts.styleTags, opts.styleSuffix), ...chars.map(c => c.prompt)].filter(Boolean).join(', ');
+    let prompt = [composeNaiPrompt(instr, opts.styleTags), ...chars.map(c => c.prompt)].filter(Boolean).join(', ');
     if (opts.quality !== false) prompt = naiQualityTags(prompt);
     const negative = dedupeTags(splitTags([composeNaiNegative(opts.negative, instr), ...chars.map(c => c.uc || '')].filter(Boolean).join(', '))).join(', ');
     const body = {
@@ -367,7 +361,7 @@ export function buildNaiProxyBody(instr, opts = {}) {
         sampler: opts.sampler || 'k_euler_ancestral',
         response_format: 'b64_json',
     };
-    // V5 has no noise schedule choice (the account route drops the field there too).
+    // A proxy's V5 lane keeps its own schedule: the field goes only with the 4.x models.
     if (!isNaiV5(opts.model) && NAI_PROXY_SCHEDULES.includes(opts.scheduler)) body.noise_schedule = opts.scheduler;
     if (Number.isFinite(Number(opts.cfgRescale)) && Number(opts.cfgRescale) > 0) body.cfg_rescale = Number(opts.cfgRescale);
     if (Number.isFinite(Number(opts.seed)) && Number(opts.seed) >= 0) body.seed = Math.floor(Number(opts.seed));
@@ -406,7 +400,7 @@ export function buildNaisteraNaiBody(instr, opts = {}) {
     const chars = instr.characters || [];
     const model = naisteraNaiModel(opts.model);
     const medium = model === 'novelai-v5-medium';
-    let prompt = [composeNaiPrompt(instr, opts.styleTags, opts.styleSuffix), ...chars.map(c => c.prompt)].filter(Boolean).join(', ');
+    let prompt = [composeNaiPrompt(instr, opts.styleTags), ...chars.map(c => c.prompt)].filter(Boolean).join(', ');
     if (opts.quality !== false) prompt = naiQualityTags(prompt);
     const maxSteps = NAISTERA_NAI_LIMITS[model].steps;
     const steps = medium ? maxSteps : Math.max(1, Math.min(maxSteps, Math.round(Number(opts.steps) || maxSteps)));
