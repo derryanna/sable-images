@@ -40,6 +40,8 @@
 
 .sbi-row { display: grid; grid-template-columns: 8em minmax(0, 1fr); align-items: center; gap: 8px; padding: 2px 0; }
 .sbi-row.pick { grid-template-columns: 8em minmax(0, 1fr) auto; }
+.sbi-row.cfg { grid-template-columns: 8em 5.5em minmax(0, 1fr); }
+.sbi-row.cfg .sbi-meta { min-width: 0; }
 .sbi-row.wide { grid-template-columns: minmax(0, 1fr) auto; }
 .sbi-row.two > .sbi-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
 .sbi .sbi-k { opacity: .7; margin: 0; font-weight: 400; }

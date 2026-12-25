@@ -876,7 +876,7 @@ export const EN = Object.freeze({
     'общий': 'general',
     'CFG стиля': 'Style CFG',
     '{0} · от стиля': '{0} · from the style',
-    '{0} · общий, из тонких настроек': '{0} · general, from the fine settings',
+    'от стиля · пусто = общий CFG': 'from the style · empty = the general CFG',
     'пусто = общий CFG': 'empty = the general CFG',
     'Этот стиль рисуется со своим CFG': 'This style is drawn with its own CFG',
     'CFG стиля.': 'Style CFG.',

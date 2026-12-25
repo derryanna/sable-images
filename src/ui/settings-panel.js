@@ -265,10 +265,23 @@ function pictureCard(s, rows) {
         body.push(pick(tr('Негатив'), neg?.tryOn ? tr('из примеряемого стиля') : neg?.name || tr('без негатива'), () => openEntryPicker('negatives', renderSettings)));
     }
     if (rows.fine) {
-        // The CFG that will really go with the next picture, next to the style that may bring its own.
-        const own = nl.activeNaiStyleScale(s, model);
-        const text = own != null ? tr(`{0} · от стиля`, own) : tr(`{0} · общий, из тонких настроек`, nl.normalizeNaiParams(s, model).scale);
-        body.push(row('CFG', h('span', { class: 'sbi-val', title: text }, text)));
+        // The CFG that will really go with the next picture, and the place to change it: a style with its own CFG
+        // is edited right here (cleared = the general one takes over), any other style shows the general field.
+        const style = nl.activeNaiStyle(s, model);
+        if (style?.tryOn && style.scale != null) {
+            const text = tr(`{0} · от стиля`, style.scale);
+            body.push(row('CFG', h('span', { class: 'sbi-val', title: text }, text)));
+        } else if (style && style.scale != null) {
+            const input = h('input', {
+                class: 'text_pole sbi-in', type: 'number', value: style.scale, min: 0.1, max: 10, step: 0.1, inputMode: 'decimal', 'aria-label': tr('CFG стиля'),
+                oninput: (e) => { if (nl.cleanNaiScale(e.target.value) !== undefined) { nl.updateNaiEntry(s, 'styles', style.id, { scale: e.target.value }); save(); } },
+                onchange: (e) => { if (e.target.value.trim() === '') { nl.updateNaiEntry(s, 'styles', style.id, { scale: '' }); save(); } renderSettings(); },
+            });
+            body.push(h('div', { class: 'sbi-row cfg' }, h('label', { class: 'sbi-k' }, 'CFG'), input, h('span', { class: 'sbi-meta' }, tr('от стиля · пусто = общий CFG'))));
+        } else {
+            const input = numberInput('novelaiCfgScale', { min: 0, max: 10, step: 0.1 });
+            body.push(h('div', { class: 'sbi-row cfg' }, h('label', { class: 'sbi-k' }, 'CFG'), input, h('span', { class: 'sbi-meta' }, tr('общий'))));
+        }
     }
     if (rows.vibes) {
         // With nothing ticked the built-in vibe may still go: the row can only say so once the server's list is known.
