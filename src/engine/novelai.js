@@ -20,6 +20,8 @@ export { NAISTERA_BASE };
 let pluginState = null;      // null = not asked yet
 let serverVibeNames = null;
 const warnedOnce = new Set();
+// Proxy addresses that answered «no such address» to NovelAI's own format in this page load.
+const nativeRefused = new Set();
 function warnOnce(key, text) {
     if (warnedOnce.has(key)) return;
     warnedOnce.add(key);
@@ -247,12 +249,15 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
     if (via === 'proxy') {
         const endpoint = normalizeApiEndpoint(String(settings.endpoint || '').trim().replace(/\/+$/, '').replace(/\/(images\/generations|chat\/completions)$/i, ''));
         if (!endpoint || !settings.apiKey) throw failure(tr('NovelAI через прокси: заполните адрес и ключ'), 'setup');
-        // Portraits and worn clothes go as Precise References through the proxy's native NovelAI address.
-        // A proxy without that address answers 404: the picture is then drawn from text as before.
+        // The proxy's native NovelAI address carries what the text address cannot: portraits and worn clothes as
+        // Precise References, and two and more people in parts of their own (in one prompt their looks mix).
+        // A proxy without that address answers 404: the picture is then drawn from text as before, and the
+        // address is not asked again until the page is reloaded.
         const seen = new Map();
+        const tryNative = !alone && !nativeRefused.has(endpoint);
         const takesRefs = !alone && nl.naiSupportsPreciseRefs(model);
-        const portraitRefs = takesRefs ? await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX, seen, { charName: cn, userName: un }) : [];
-        const native = portraitRefs.length ? naiNativeRequest(nc.buildNaiPluginBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed }), portraitRefs) : null;
+        const portraitRefs = takesRefs && tryNative ? await collectPortraitRefs(hay, settings, nl.NAI_REF_MAX, seen, { charName: cn, userName: un }) : [];
+        const native = tryNative ? naiNativeRequest(nc.buildNaiPluginBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed }), portraitRefs) : null;
         const lost = alone ? '' : [look.vibes.length ? tr('вайбы') : '', (nl.activeNaiPreciseRefs(settings).length || (settings.novelaiPortraitRefs && !takesRefs)) ? tr('референсы') : ''].filter(Boolean).join(tr(' и '));
         if (lost) warnOnce(`proxy:${lost}`, tr(`Через прокси {0} не отправляются`, lost));
         if (native) {
@@ -261,10 +266,12 @@ export async function generateNovelAI(tag, settings = getSettings(), scene = nul
             if (response.ok) {
                 const dataUrl = naiNativeImage(await response.json().catch(() => null));
                 if (!dataUrl) throw failure(tr('NovelAI через прокси: в ответе нет картинки'), 'noimage');
-                return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, scale, portraits: portraitReport(rows, seen) };
+                return { dataUrl: await withBubbles(dataUrl, instr), styleLabel, negativeLabel, scale, portraits: portraitRefs.length ? portraitReport(rows, seen) : notTaken };
             }
             if (response.status !== 404 && response.status !== 405) throw await failed(response, tr('NovelAI через прокси'), settings);
-            warnOnce('proxy:nonative', tr('Этот прокси не принимает референсы NovelAI: картинка рисуется по тексту'));
+            nativeRefused.add(endpoint);
+            if (portraitRefs.length) warnOnce('proxy:nonative', tr('Этот прокси не принимает референсы NovelAI: картинка рисуется по тексту'));
+            else warnOnce('proxy:nonative-chars', tr('Этот прокси не принимает родной формат NovelAI: персонажи склеены в один промпт'));
         }
         const body = nc.buildNaiProxyBody(instr, { ...common, scheduler: params.scheduler, seed: params.seed });
         log('INFO', `NovelAI (proxy): model=${body.model}, ${body.size}, steps=${body.steps}, style=${styleLabel}`);

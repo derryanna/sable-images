@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { naiNativeRequest, naiNativeImage, NAI_NATIVE_PATH } from '../src/core/nai-native.js';
+import { naiNativeRequest, naiNativeImage, NAI_NATIVE_PATH, NAI_NATIVE_MIN_PEOPLE } from '../src/core/nai-native.js';
 import { buildNaiPluginBody, NAI_MODEL_V5 } from '../nai-comics.js';
 
 const PNG = 'data:image/png;base64,' + 'A'.repeat(200);
@@ -22,10 +22,34 @@ test('a proxy request with portraits is NovelAI\'s own format with the reference
     for (const k of ['director_reference_information_extracted', 'director_reference_secondary_strength_values']) assert.equal(p[k].length, 2, 'all five lists have one length');
 });
 
-test('nothing to send, or a model without references: the caller keeps to the text address', () => {
-    assert.equal(naiNativeRequest(body(), []), null);
-    assert.equal(naiNativeRequest(body(), [{ name: 'only a server name', type: 'character' }]), null);
-    assert.equal(naiNativeRequest(body('nai-diffusion-4-5-full'), [{ image: PNG, type: 'character' }]), null);
+const one = { base: '1girl, cafe', characters: [{ name: 'Mira', prompt: 'girl, red hair', uc: '' }] };
+const bodyOf = (i, model = NAI_MODEL_V5) => buildNaiPluginBody(i, { styleTags: 'ink', negative: 'lowres', model, width: 832, height: 1216, steps: 28, scale: 6, seed: 5 });
+
+test('two people and no portraits: NovelAI\'s own format keeps each one in an own part', () => {
+    const r = naiNativeRequest(body());
+    assert.equal(r.action, 'generate');
+    const p = r.parameters;
+    assert.deepEqual(p.v4_prompt.caption.char_captions.map(c => c.char_caption), ['girl, red hair', 'girl, black hair']);
+    assert.ok(!p.v4_prompt.caption.base_caption.includes('red hair'), 'the scene part does not carry a person\'s look');
+    assert.equal(p.characterPrompts.length, 2);
+    assert.equal(p.director_reference_images, undefined, 'no reference lists without references');
+    assert.equal(p.width, 832); assert.equal(p.height, 1216); assert.equal(p.steps, 28, 'the size and steps are not clamped: the proxy counts its own quota');
+    // The same on a model that takes no references: the parts are what matters.
+    const old = naiNativeRequest(body('nai-diffusion-4-5-full'), [{ image: PNG, type: 'character' }]);
+    assert.equal(old.model, 'nai-diffusion-4-5-full');
+    assert.equal(old.parameters.v4_prompt.caption.char_captions.length, 2);
+    assert.equal(old.parameters.director_reference_images, undefined);
+});
+
+test('one person or nobody, and no reference that goes: the caller keeps to the text address', () => {
+    assert.equal(NAI_NATIVE_MIN_PEOPLE, 2);
+    assert.equal(naiNativeRequest(bodyOf(one)), null);
+    assert.equal(naiNativeRequest(bodyOf(one), []), null);
+    assert.equal(naiNativeRequest(bodyOf({ base: 'empty street, night', characters: [] })), null);
+    assert.equal(naiNativeRequest(bodyOf(one), [{ name: 'only a server name', type: 'character' }]), null);
+    assert.equal(naiNativeRequest(bodyOf(one, 'nai-diffusion-4-5-full'), [{ image: PNG, type: 'character' }]), null);
+    // One person with a portrait still goes, as before.
+    assert.equal(naiNativeRequest(bodyOf(one), [{ image: PNG, type: 'character' }]).parameters.director_reference_images.length, 1);
 });
 
 test('at most eight references go', () => {

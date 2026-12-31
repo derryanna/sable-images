@@ -896,6 +896,7 @@ export const EN = Object.freeze({
     'выключены': 'off',
     'Портрет уходит, когда персонаж назван в блоке картинки. Квоту считает прокси. Если прокси референсы не принимает, картинка рисуется по тексту.': 'A portrait goes when the character is named in the picture block. The proxy counts its own quota. If the proxy does not take references, the picture is drawn from text.',
     'Этот прокси не принимает референсы NovelAI: картинка рисуется по тексту': 'This proxy does not take NovelAI references: the picture is drawn from text',
+    'Этот прокси не принимает родной формат NovelAI: персонажи склеены в один промпт': 'This proxy does not take NovelAI\'s own request format: characters were joined into one prompt',
     'Лицо каждый раз немного другое?': 'The face is a little different every time?',
     'Модель каждый раз описывает внешность другими словами. В «Портретах» откройте «Внешность» у человека и впишите её один раз: эти слова пойдут в каждую картинку, где он назван. Портрет для этого не нужен, и это ничего не стоит.': 'The model describes the look in other words every time. In Portraits open "Look" under the person and type it once: these words go into every picture the person is named in. No portrait is needed for it and it costs nothing.',
 
