@@ -129,7 +129,28 @@ function parseLegacyPrompt(prompt) {
         }
         return { name, prompt: body, uc: '', center: null };
     });
-    return { base, characters, bubbles };
+    return { ...foldExtraSections(base, characters), bubbles };
+}
+
+// NovelAI takes six character prompts. A block that writes more "|" sections than that (a section per panel:
+// "Main frame: …") used to lose the tail, and with it the look of whoever was written last. With more than
+// six, a section that does not open with a person word goes to the person before it, or to the base when no
+// person has been written yet. Six sections or fewer stay as they are.
+const NAI_CHARACTER_SLOTS = 6;
+const PERSON_SECTION_RE = /^(?:\d?(?:boys?|girls?|others?)|man|woman|male|female|chibi)\b/i;
+
+function foldExtraSections(base, characters) {
+    const written = characters.filter(c => c.prompt.trim());
+    if (written.length <= NAI_CHARACTER_SLOTS || !written.some(c => PERSON_SECTION_RE.test(c.prompt))) return { base, characters };
+    const join = (a, b) => (a.trim() ? `${a.replace(/[\s,]+$/, '')}, ${b.trim()}` : b.trim());
+    const people = [];
+    let scene = base;
+    for (const c of written) {
+        if (PERSON_SECTION_RE.test(c.prompt)) people.push({ ...c });
+        else if (people.length) people[people.length - 1].prompt = join(people[people.length - 1].prompt, c.prompt);
+        else scene = join(scene, c.prompt);
+    }
+    return { base: scene, characters: people };
 }
 
 function stripCyrillic(s) {
@@ -167,7 +188,7 @@ export function parseNaiInstruction(data) {
     characters = characters
         .map(c => ({ ...c, prompt: stripCyrillic(c.prompt), uc: stripCyrillic(c.uc) }))
         .filter(c => c.prompt)
-        .slice(0, 6);
+        .slice(0, NAI_CHARACTER_SLOTS);
     bubbles = bubbles.filter(b => b.text).slice(0, 6);
     base = stripCyrillic(base);
     const comic = /\bcomic\b|\bpanels?\b|\b4koma\b/i.test(base);

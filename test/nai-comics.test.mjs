@@ -404,3 +404,53 @@ test('plain prompt: "|" splits scene and characters with or without spaces and w
     assert.equal(e.base, 'park, :|, |_|');
     assert.deepEqual(e.characters.map(c => c.prompt), ['1girl']);
 });
+
+// A block that also put "|" between its panels wrote nine sections; NovelAI takes six, so the last person
+// and the chibi used to be dropped and the picture got their looks wrong.
+const NINE = 'two panels, dim bedroom'
+    + ' | Focus frame: a bare hand draping a velvet dress over a chair'
+    + ' | Main frame: Ren on the left by the chair, Mira on the right on the pillow'
+    + ' | Small chibi cameo in the lower corner of Main frame'
+    + ' | man, Ren, silver hair, grey eyes, scar'
+    + ' | Focus frame: only his hand and wrist'
+    + ' | Main frame: left side, head turned right'
+    + ' | woman, Mira, long wavy blonde hair, green eyes'
+    + ' | Main frame: right side, lying prone'
+    + ' | chibi caricatures, chibi Ren hugging velvet, chibi Mira in a blanket';
+
+test('plain prompt: more than six sections are folded to their owners, nobody is dropped', () => {
+    const r = parseNaiInstruction({ prompt: NINE });
+    assert.deepEqual(r.characters.map(c => c.prompt), [
+        'man, Ren, silver hair, grey eyes, scar, Focus frame: only his hand and wrist, Main frame: left side, head turned right',
+        'woman, Mira, long wavy blonde hair, green eyes, Main frame: right side, lying prone',
+        'chibi caricatures, chibi Ren hugging velvet, chibi Mira in a blanket',
+    ]);
+    assert.equal(r.base, 'two panels, dim bedroom, Focus frame: a bare hand draping a velvet dress over a chair, '
+        + 'Main frame: Ren on the left by the chair, Mira on the right on the pillow, Small chibi cameo in the lower corner of Main frame');
+    assert.equal(r.comic, true);
+});
+
+test('plain prompt: six sections or fewer are read exactly as before', () => {
+    const six = NINE.split(' | ').slice(0, 7).join(' | ');
+    const r = parseNaiInstruction({ prompt: six });
+    assert.equal(r.base, 'two panels, dim bedroom');
+    assert.deepEqual(r.characters.map(c => c.prompt), six.split(' | ').slice(1));
+});
+
+test('plain prompt: more than six sections with no person word, or seven real people, keep the first six', () => {
+    const names = ['Ann, red hair', 'Bo, black hair', 'Cy, blue hair', 'Di, green hair', 'Ed, white hair', 'Flo, pink hair', 'Gus, grey hair'];
+    const plain = parseNaiInstruction({ prompt: ['street', ...names].join(' | ') });
+    assert.equal(plain.base, 'street');
+    assert.deepEqual(plain.characters.map(c => c.prompt), names.slice(0, 6));
+    const people = names.map(n => 'girl ' + n);
+    const seven = parseNaiInstruction({ prompt: ['street', ...people].join(' | ') });
+    assert.equal(seven.base, 'street');
+    assert.deepEqual(seven.characters.map(c => c.prompt), people.slice(0, 6));
+    assert.deepEqual(seven.characters.map(c => c.name), ['Ann', 'Bo', 'Cy', 'Di', 'Ed', 'Flo']);
+});
+
+test('plain prompt: a folded section keeps its spoken line', () => {
+    const r = parseNaiInstruction({ prompt: NINE.replace('only his hand and wrist', 'only his hand and wrist Text: Спи.') });
+    assert.deepEqual(r.bubbles.map(b => b.text), ['Спи.']);
+    assert.match(r.characters[0].prompt, /only his hand and wrist, Main frame: left side/);
+});
