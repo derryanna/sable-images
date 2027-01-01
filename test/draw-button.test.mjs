@@ -71,12 +71,26 @@ test('the list is ExtBlocks\' own: the active set, the card\'s blocks first, onl
     assert.deepEqual(core.extBlocksList({ ExtBlocks: SET }).map(b => b.name), ['novelka', 'sable_state', 'naicom_q']);
     const withCard = core.extBlocksList({ ExtBlocks: SET }, card);
     assert.deepEqual(withCard.map(b => b.name), ['novelka', 'card_cg', 'sable_state', 'naicom_q']);
-    assert.deepEqual(withCard[0], { name: 'novelka', picture: false, background: false, auto: true }, 'the card\'s block of the same name is the one ExtBlocks runs');
-    assert.deepEqual(core.extBlocksList({ ExtBlocks: SET })[0], { name: 'novelka', picture: true, background: true, auto: false });
+    assert.deepEqual(withCard[0], { name: 'novelka', tag: 'novelka', picture: false, background: false, auto: true }, 'the card\'s block of the same name is the one ExtBlocks runs');
+    assert.deepEqual(core.extBlocksList({ ExtBlocks: SET })[0], { name: 'novelka', tag: 'novelka', picture: true, background: true, auto: false });
     assert.deepEqual(core.extBlocksList({}), []);
     assert.equal(core.extBlocksOn({ ExtBlocks: SET }), true);
     assert.equal(core.extBlocksOn({ ExtBlocks: { ...SET, extblocks_is_enabled: false } }), false);
     assert.equal(core.extBlocksOn({}), false);
+});
+
+test('a block\'s answer is known by the tag of its template, which a renamed block keeps', () => {
+    assert.equal(core.blockTag({ name: 'naicom_q', template: '<naicom_q>\n...\n</naicom_q>\n' }), 'naicom_q');
+    assert.equal(core.blockTag({ name: 'naicom_mini2', template: '<naicom_mini>\n...\n</naicom_mini>\n' }), 'naicom_mini', 'renamed: the answer still comes under the old word');
+    assert.equal(core.blockTag({ name: 'page', template: '<div class="x">\n<page>\n...\n</page>\n</div>' }), 'page', 'the name wins wherever the template opens it');
+    assert.equal(core.blockTag({ name: 'page2', template: 'Write it like this:\n<br>\n<page mood="calm">\n...\n</page>' }), 'page', 'a tag that is never closed is not the wrapper');
+    assert.equal(core.blockTag({ name: 'novelka' }), 'novelka', 'no template: the name');
+    assert.equal(core.blockTag({ name: 'novelka', template: 'plain words' }), 'novelka');
+    assert.equal(core.blockTag({ name: 'two words', template: '<a>\n</a>' }), '', 'a name that cannot be asked for has no tag');
+    const set = { extblocks_is_enabled: true, sets: [{ global_blocks: [{ name: 'naicom_mini2', template: '<naicom_mini>\n...\n</naicom_mini>\n', prompt: 'data-iig-instruction' }] }] };
+    const [block] = core.extBlocksList({ ExtBlocks: set });
+    assert.equal(block.tag, 'naicom_mini');
+    assert.deepEqual(core.menuBlocks([block], core.drawButtonSettings({})).map(b => [b.name, b.tag]), [['naicom_mini2', 'naicom_mini']], 'the menu hands the tag on to the button');
 });
 
 test('the menu: ticks start on the blocks that write a picture, the person\'s own tick and name win, last time\'s block is first', () => {
@@ -164,6 +178,24 @@ test('a background block: the command goes out once, the wait ends when the answ
     assert.equal(getSettings().drawButton.last, 'novelka', 'the menu puts this block first next time');
     assert.equal((listeners[GENERATED] || []).length, 0, 'nothing keeps listening afterwards');
     assert.deepEqual(engine.blockTexts(job), [{ tag: 0, path: ['prompt'], label: 'scene', value: 'an open door' }]);
+});
+
+test('a block whose answer comes under another word than its name: asked by name, heard and put back by its tag', async () => {
+    const earlier = answerOf('naicom_mini', { prompt: 'yesterday' }, '/user/images/Rin/old.png');
+    const message = chatWith({ is_user: false, mes: 'She opened the door.', extra: { extblocks: earlier } });
+    const answer = answerOf('naicom_mini', { prompt: 'an open door' });
+    onCommand = background(answer, 20);
+    const job = await engine.writeBlock({ name: 'naicom_mini2', tag: 'naicom_mini', background: true }, { waitMs: 400 });
+    assert.deepEqual(commands, ['/extblocks-generate name="naicom_mini2"']);
+    assert.equal(job.tags.length, 1);
+    assert.equal(job.tags[0].prompt, 'an open door');
+    assert.equal(job.before.live, earlier, 'what stood there before is remembered under the tag');
+    await engine.dropBlock(job);
+    assert.equal(message.extra.extblocks, earlier, '«Отмена» puts the earlier answer back');
+    // Without the tag the button knows only the name and cannot tell that this answer is the block's own.
+    chatWith({ is_user: false, mes: 'She opened the door.' });
+    onCommand = background(answer, 20);
+    assert.equal(await reason(engine.writeBlock({ name: 'naicom_mini2', background: true }, { waitMs: 80 })), 'slow');
 });
 
 test('a block that is not in the background and wrote nothing: the wait ends as soon as the command is over', async () => {

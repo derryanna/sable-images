@@ -32,8 +32,9 @@ const sameSpot = (job) => ctx().chat?.[job.messageId] === job.message && job.mes
 
 /**
  * Ask for one block and wait until its answer stands in the last message.
- * block = { name, background }. Resolves to the job: { message, messageId, swipeId, name, before, tags }, where
- * tags are the picture instructions of this block that still wait for a picture. Rejects with a reason (see why).
+ * block = { name, tag, background }: the command takes the name, the answer is known by its tag (the name when no
+ * tag is given). Resolves to the job: { message, messageId, swipeId, name, tag, before, tags }, where tags are the
+ * picture instructions of this block that still wait for a picture. Rejects with a reason (see why).
  */
 export async function writeBlock(block, { signal = null, waitMs = WAIT_MS } = {}) {
     const c = ctx();
@@ -44,15 +45,16 @@ export async function writeBlock(block, { signal = null, waitMs = WAIT_MS } = {}
     const command = blockCommand(name);
     if (!command) throw why('nocommand');
     const swipeId = message.swipe_id;
-    const job = { message, messageId, swipeId, name, tags: [],
-        before: { live: blockText(message.extra?.extblocks, name), swipe: blockText(message.swipe_info?.[swipeId]?.extra?.extblocks, name) } };
+    const tag = block.tag || name;
+    const job = { message, messageId, swipeId, name, tag, tags: [],
+        before: { live: blockText(message.extra?.extblocks, tag), swipe: blockText(message.swipe_info?.[swipeId]?.extra?.extblocks, tag) } };
 
     const cfg = drawButtonSettings(getSettings());
     if (cfg.last !== name) { cfg.last = name; save(); }
 
     let heard = null, timer = null;
     const landed = new Promise((resolve) => {
-        heard = (data) => { if (Number(data?.messageId) === messageId && answerHasBlock(data?.blocks, name)) resolve(String(data.blocks)); };
+        heard = (data) => { if (Number(data?.messageId) === messageId && answerHasBlock(data?.blocks, tag)) resolve(String(data.blocks)); };
         c.eventSource.on(GENERATED, heard);
     });
     const stopped = new Promise((_, reject) => {
@@ -79,7 +81,7 @@ export async function writeBlock(block, { signal = null, waitMs = WAIT_MS } = {}
     await wait(60);
     if (signal?.aborted) throw why('stopped');
     if (!sameSpot(job)) throw why('gone');
-    job.tags = await parseImageTags(blockText(message.extra?.extblocks, name) || answer);
+    job.tags = await parseImageTags(blockText(message.extra?.extblocks, tag) || answer);
     if (!job.tags.length) throw why('notag');
     log('INFO', `button: block ${name} answered with ${job.tags.length} picture instruction(s)`);
     return job;
@@ -111,10 +113,11 @@ export async function drawBlock(job, texts = null) {
 /** «Отмена» before the draw: the block goes back to what it was before the button (gone, or its earlier answer). */
 export async function dropBlock(job) {
     const c = ctx();
-    const { message, name, before, swipeId } = job;
-    if (message.swipe_id === swipeId && typeof message.extra?.extblocks === 'string') message.extra.extblocks = swapBlock(message.extra.extblocks, name, before.live);
+    const { message, before, swipeId } = job;
+    const tag = job.tag || job.name;
+    if (message.swipe_id === swipeId && typeof message.extra?.extblocks === 'string') message.extra.extblocks = swapBlock(message.extra.extblocks, tag, before.live);
     const stored = message.swipe_info?.[swipeId]?.extra;
-    if (typeof stored?.extblocks === 'string') stored.extblocks = swapBlock(stored.extblocks, name, before.swipe);
+    if (typeof stored?.extblocks === 'string') stored.extblocks = swapBlock(stored.extblocks, tag, before.swipe);
     if (c.chat?.[job.messageId] !== message) return;
     // ExtBlocks builds what the message shows from its blocks whenever a message is said to have changed.
     try { await c.eventSource.emit(c.event_types.MESSAGE_UPDATED, job.messageId); } catch (e) { log('WARN', `button: ${e.message}`); }

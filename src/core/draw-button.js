@@ -16,11 +16,29 @@ export function runnableName(name) {
     return typeof name === 'string' && /^[^\s,"'|{}\\/<>=]{1,80}$/.test(name);
 }
 
+const escapeName = (name) => name.replace(/[.*+?^$()[\]]/g, '\\$&');
+
+/**
+ * The tag a block's answer comes wrapped in. ExtBlocks shows the model the block's template and stores the answer
+ * as it came, so the tag is the template's, not the block's name: a block renamed after its template was written
+ * answers under the old word. The name when the template opens it or holds no pair of tags of its own.
+ */
+export function blockTag(block) {
+    const name = block?.name;
+    if (!runnableName(name)) return '';
+    const template = String(block?.template || '');
+    if (new RegExp(`<${escapeName(name)}[\\s>]`).test(template)) return name;
+    for (const found of template.matchAll(/<([^\s,"'|{}\\/<>=]{1,80})[\s>]/g)) {
+        if (template.includes(`</${found[1]}>`)) return found[1];
+    }
+    return name;
+}
+
 /**
  * The generated blocks ExtBlocks knows in the open chat, the way ExtBlocks itself lists them: the open character's
  * own blocks first, then the active set's, one per name. `card` = the open character.
- * Each: { name, picture, background, auto }. picture = its text asks for a picture instruction;
- * auto = it is switched on in ExtBlocks, so it also runs by itself.
+ * Each: { name, tag, picture, background, auto }. tag = the word its answer is wrapped in (see blockTag);
+ * picture = its text asks for a picture instruction; auto = it is switched on in ExtBlocks, so it also runs by itself.
  */
 export function extBlocksList(store, card = null) {
     const ext = store?.ExtBlocks;
@@ -34,7 +52,7 @@ export function extBlocksList(store, card = null) {
         seen.add(block.name);
         if ((block.block_type ?? 'generated') !== 'generated' || !runnableName(block.name)) continue;
         const text = `${block.template || ''}\n${block.prompt || ''}`;
-        out.push({ name: block.name, picture: PICTURE_MARKS.some(m => text.includes(m)), background: block.background === true, auto: block.disabled !== true });
+        out.push({ name: block.name, tag: blockTag(block), picture: PICTURE_MARKS.some(m => text.includes(m)), background: block.background === true, auto: block.disabled !== true });
     }
     return out;
 }
@@ -63,9 +81,9 @@ export function blockLabel(block, cfg) {
     return (typeof own === 'string' && own.trim()) || block.name;
 }
 
-/** The menu: the ticked blocks with their labels, the one used last time first. [{ name, label, again, background, auto }] */
+/** The menu: the ticked blocks with their labels, the one used last time first. [{ name, tag, label, again, background, auto }] */
 export function menuBlocks(blocks, cfg) {
-    const shown = (blocks || []).filter(b => blockShown(b, cfg)).map(b => ({ name: b.name, label: blockLabel(b, cfg), again: b.name === cfg?.last, background: b.background, auto: b.auto }));
+    const shown = (blocks || []).filter(b => blockShown(b, cfg)).map(b => ({ name: b.name, tag: b.tag, label: blockLabel(b, cfg), again: b.name === cfg?.last, background: b.background, auto: b.auto }));
     return [...shown.filter(b => b.again), ...shown.filter(b => !b.again)];
 }
 
@@ -82,9 +100,9 @@ export function setBlockChoice(cfg, block, { show, label } = {}) {
 export const blockCommand = (name) => (runnableName(name) ? `/extblocks-generate name="${name}"` : '');
 export const STOP_COMMAND = '/extblocks-abort-generation';
 
-/** Does a block's answer hold this block: its tag opens somewhere in the text. */
+/** Does a block's answer hold this block: its tag (see blockTag) opens somewhere in the text. */
 export function answerHasBlock(answer, name) {
-    return runnableName(name) && new RegExp(`<${name.replace(/[.*+?^$()[\]]/g, '\\$&')}[\\s>]`).test(String(answer || ''));
+    return runnableName(name) && new RegExp(`<${escapeName(name)}[\\s>]`).test(String(answer || ''));
 }
 
 /**
@@ -116,7 +134,7 @@ export function withTexts(data, texts) {
     return copy;
 }
 
-const blockPattern = (name) => new RegExp(`\\n*<${name.replace(/[.*+?^$()[\]]/g, '\\$&')}(\\s[^>]*)?>[\\s\\S]*?</${name.replace(/[.*+?^$()[\]]/g, '\\$&')}>`);
+const blockPattern = (name) => new RegExp(`\\n*<${escapeName(name)}(\\s[^>]*)?>[\\s\\S]*?</${escapeName(name)}>`);
 
 /** One block, tags included, as it stands in a message's stored blocks; '' when it is not there. */
 export function blockText(text, name) {
